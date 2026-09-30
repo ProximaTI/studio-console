@@ -75,6 +75,7 @@ build/
 /scripts/*
 !/scripts/export_design_system.mjs
 !/scripts/audit_published.mjs
+!/scripts/audit_breaks.mjs
 *.duckdb
 *.parquet
 *.zip

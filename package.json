@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "serve:published": "node server/static.js",
     "audit:published": "node scripts/audit_published.mjs",
+    "audit:breaks": "node scripts/audit_breaks.mjs",
     "design:export": "node scripts/export_design_system.mjs"
   },
   "devDependencies": {

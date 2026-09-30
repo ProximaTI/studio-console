@@ -1,0 +1,89 @@
+- ESCOLHA O ESTILO PELA PERGUNTA, não por hábito. Tabela e barra NÃO são o padrão:
+    · detalhe/listagem para consulta, valor a valor ............. tabular
+    · ranking / comparação entre categorias ..................... graph.bar
+    · evolução ao longo do tempo ................................ graph.line
+    · posição em DUAS medidas (ex.: volume × eficiência) ........ graph.bubble
+    · a FAIXA onde os valores caem, não só a média .............. graph.range
+    · a FORMA da distribuição de uma medida (onde os valores se concentram) . graph.histogram
+    · quem SUBIU e quem CAIU no ranking entre períodos .......... graph.bump
+    · cruzamento de 2+ dimensões ................................ group
+    · número de cabeçalho, sem recorte .......................... freeform
+    · distribuição geográfica por UF ............................ areamap
+    · onde está o VOLUME — contagem absoluta no mapa ............ pointmap
+    · composição: quanto cada parte representa do todo .......... graph.treemap
+    · para onde vai / de onde vem — fluxo entre dois conjuntos .. graph.sankey
+    · o MESMO recorte repetido para MUITOS grupos, lado a lado .. nested
+- CONTRATOS (o compilador RECUSA o bloco que não atender): tabular precisa de ≥1 dimensão e ≥1 métrica;
+  graph.bar precisa de exatamente 1 dimensão e ≥1 métrica; graph.line precisa de 1 dimensão TEMPORAL
+  (ano/data/mês) e ≥1 métrica; graph.bubble precisa de ≥1 dimensão (rótulo) e ≥2 métricas (X e Y; a 3ª vira
+  o tamanho da bolha); graph.range precisa de 1 dimensão e EXATAMENTE 3 métricas, na ordem mínimo · centro
+  · máximo (ex.: p25, mediana, p75); graph.histogram precisa de EXATAMENTE 1 métrica (a medida observada) e
+  NENHUMA dimensão — as faixas já são o eixo; graph.bump precisa de 2 dimensões (uma TEMPORAL = eixo, outra
+  = quem é rankeado) e 1 métrica de POSIÇÃO (posicao(...) do catálogo); group precisa de ≥2 dimensões;
+  freeform precisa de ≥1 métrica; areamap precisa de 1 dimensão com coluna de UF (uf/sigla — marcada
+  mapa_uf no catálogo; região, município ou país NÃO servem) e ≥1 métrica; pointmap precisa de 1 dimensão
+  com coluna de UF (uf/sigla — marcada mapa_uf no catálogo; região, município ou país NÃO servem) e ≥1
+  métrica; graph.treemap precisa de 1 ou 2 dimensões (a 2ª aninha dentro da 1ª) e EXATAMENTE 1 métrica;
+  graph.sankey precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO, e 1 métrica (a largura do
+  fluxo); nested configure a divisão pai/filho e o estilo do filho (precisa de ≥2 dimensões e ≥1 métrica).
+- NÃO use: tabular quando a pergunta é comparação, não consulta — a tabela esconde a forma → use
+  graph.bar; graph.bar quando há VÁRIAS observações por grupo — a barra, mesmo com barra de erro, esconde a
+  dispersão → use graph.range; graph.bar quando passa de ~40 categorias E a pergunta é composição (quanto
+  cada parte é do todo) → use graph.treemap; graph.bar quando passa de ~40 categorias e a comparação
+  precisa ser precisa → use tabular; graph.line quando passa de ~5 séries — vira espaguete e nenhuma fica
+  legível → use nested; graph.bubble quando a 3ª métrica precisa ser LIDA com precisão — área é mal
+  percebida, ela só ordena → use tabular; graph.range quando a pergunta é a FORMA da distribuição (bimodal?
+  cauda?) — três números não a mostram → use graph.histogram; graph.histogram quando a comparação é ENTRE
+  grupos — vários histogramas não cabem num eixo só → use graph.range; graph.bump quando só há UM período
+  no recorte — sem comparação não há movimento → use graph.bar; group quando passa de ~8 categorias na 2ª
+  dimensão — a pilha vira faixa ilegível → use tabular; group quando a pergunta é a magnitude de UMA série,
+  não a composição → use graph.bar; areamap quando a métrica é CONTAGEM ABSOLUTA — o coroplético colore
+  população e tamanho da UF, não a taxa → use pointmap; pointmap quando a métrica é taxa ou percentual — aí
+  a cor da área lê melhor que o tamanho → use areamap; pointmap quando são poucos lugares e a comparação
+  precisa ser precisa → use graph.bar; graph.treemap quando a métrica pode ser NEGATIVA — área não
+  representa sinal, e o valor some do gráfico → use graph.bar; graph.treemap quando a comparação entre
+  partes precisa ser lida com precisão — área é mal percebida → use tabular; graph.sankey quando origem e
+  destino são o MESMO conjunto e o fluxo volta — o sankey empilha o nó nos dois lados e a leitura se perde
+  → use tabular; graph.sankey quando passa de ~15 nós de cada lado → use tabular; nested quando há menos de
+  ~3 grupos — pequenos múltiplos não compensam → use group.
+- graph.bar: orientation: horizontal quando o rótulo da categoria é TEXTO LONGO (nome de instituição,
+  periódico, editora, área) ou passa de ~12 categorias — em pé o rótulo inclina 30° e o eixo corta.
+  Vertical (padrão) para poucas categorias curtas e para qualquer coisa ordenada no tempo.
+- graph.histogram: UMA única métrica. NÃO acrescente p25/mediana/p75 ao lado: a forma já mostra isso, e o
+  bloco com 2+ métricas é RECUSADO. A métrica só NOMEIA A COLUNA a observar; a agregação dela não é
+  aplicada — o histograma conta as LINHAS DO FATO uma a uma, pelo valor BRUTO da coluna, não por médias nem
+  totais. Portanto NÃO escreva ressalvas dizendo que ele reflete valores agregados: ele não reflete. Use
+  uma métrica sum/avg/min/max da medida (nunca contagem, nunca derivada) e distribution: {bins: N}, N de 5
+  a 100 (~24). Com mais de ~15 faixas use orientation: horizontal — o eixo contíguo NÃO inclina rótulo
+  (inclinar sugeriria categorias independentes), então em pé o ECharts começa a pular rótulo sim, rótulo
+  não.
+- graph.bump: 2 dimensões — uma TEMPORAL (eixo) e a entidade rankeada (uma linha cada) — e 1 métrica que
+  seja uma POSIÇÃO declarada no catálogo (derivada posicao(m, nível)). Se o catálogo não tiver nenhuma, NÃO
+  use este estilo e diga isso em warnings. Use bump: {top: 10} para cortar o topo.
+- nested: declare AS DUAS dimensões em "dims" e repita os nomes em nested.parent (o que separa os
+  painéis) e nested.child (o eixo dentro de cada painel). childStyle: tabular | graph.bar | graph.line. Use
+  limitPerGroup ~6 e maxGroups ~12. Os painéis dividem a MESMA escala, então servem para comparar grupos.
+- OPÇÕES DE BLOCO (valem junto de qualquer estilo compatível; omitidas, a saída é a padrão):
+· order: [{by, dir}] [tabular | graph.bar | graph.bubble | graph.range | graph.bump | group | freeform |
+      areamap | pointmap | graph.treemap | graph.sankey | nested] — o padrão é ordenar pela 1ª métrica DESC
+      (top-N). "by" é uma métrica OU dimensão do próprio bloco. É o que faz um ranking sair crescente e um eixo
+      categórico sair na ordem natural em vez da ordem da contagem.
+· orientation: horizontal [graph.bar | graph.histogram] — deita a marca. Use com rótulo de categoria
+      LONGO (nome de instituição, periódico, editora, área) ou mais de ~12 categorias; num histograma, com mais
+      de ~15 faixas.
+· reference: [{value|from, axis?, label?}] [graph.bar | graph.line | graph.bubble | graph.range] — linha
+      de corte ou FAIXA. Escalar vira linha; PAR vira faixa sombreada — value: [início, fim] ou from: [métrica,
+      métrica]. O par são DOIS VALORES DIFERENTES que delimitam um trecho do eixo: [2024, 2026] marca três
+      anos, [2025, 2025] não marca nada e é recusado. Para destacar UM ponto use o escalar. E o par só existe
+      no eixo que o bloco realmente tem: num eixo mensal, 2025 não é uma posição. É assim que se marca um
+      período (axis: x, value: [2024, 2026]) ou uma banda de normalidade. "value" é literal; "from" nomeia DUAS
+      métricas do bloco e lê o valor na 1ª linha, que é como uma mediana vira marca sem ninguém digitá-la
+      ("from" só em graph.bar | graph.line). NUNCA INVENTE O VALOR: um literal só vale se for constante
+      conhecida e verificável — 0, 1,0 (média mundial de FWCI), 80%, o teto legal. Meta, orçamento ou limiar
+      que não está no dado nem foi dito no pedido NÃO vira linha: vai para warnings dizendo que não há meta
+      declarada. E toda referência precisa de "label": linha tracejada sem dono é pior que referência ausente.
+· stack: total | percent [group (com 2 dimensões e 1 métrica)] — como a pilha divide a coluna. "percent"
+      normaliza cada coluna a 100%: é a forma da COMPOSIÇÃO, quando os totais das categorias são incomparáveis
+      e o título afirma uma proporção. O padrão "total" preserva a magnitude.
+· table: {search?, rows?} [tabular | group] — busca client-side e tamanho da página. Obrigatório em
+      tabela longa que o leitor vai consultar por nome.

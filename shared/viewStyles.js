@@ -284,6 +284,16 @@ export const NAO_PORTADOS = [
   },
 ];
 
+// `breaks` VERIFICADOS (SPEC_breaks_verificados.md). Todo break tem `check` OU
+// `naoVerificavel` (motivo) — nunca nenhum dos dois: a falta de verificação é
+// decisão escrita, como em NAO_PORTADOS. O `~N` do `quando` é o `limite` do
+// check (travado por teste). Quem avalia é shared/breakChecks.js; o menu do
+// prompt (styleMenuLines) ignora os dois campos.
+//   check: { classe: 'estatico' | 'dado',
+//            medir: 'metricasPlotadas' | 'agregacao' | 'natureza' | 'distinct' | 'min' | 'interseccao',
+//            de?: 'metricasPlotadas' | 'metric0' | 'dim0' | 'dim1' | 'dimTemporal' | 'nestedParent' | [dims],
+//            op: '>' | '<' | '=' | 'em' | 'naoVazia', limite?, so?: 'cruzamentoSimples' }
+
 // registro ------------------------------------------------------------------
 
 export const STYLES = [
@@ -292,7 +302,11 @@ export const STYLES = [
     label: 'Tabular',
     question: 'detalhe/listagem para consulta, valor a valor',
     breaks: [
-      { quando: 'a pergunta é comparação, não consulta — a tabela esconde a forma', use: 'graph.bar' },
+      {
+        quando: 'a pergunta é comparação, não consulta — a tabela esconde a forma',
+        use: 'graph.bar',
+        naoVerificavel: 'depende da pergunta do leitor, não do dado',
+      },
     ],
     queryCount: 1,
     requires: (vb) => need((vb.dims || []).length >= 1 && (vb.metrics || []).length >= 1, 'precisa de ≥1 dimensão e ≥1 métrica'),
@@ -303,9 +317,22 @@ export const STYLES = [
     label: 'Graph · barras',
     question: 'ranking / comparação entre categorias',
     breaks: [
-      { quando: 'há VÁRIAS observações por grupo — a barra, mesmo com barra de erro, esconde a dispersão', use: 'graph.range' },
-      { quando: 'passa de ~40 categorias E a pergunta é composição (quanto cada parte é do todo)', use: 'graph.treemap' },
-      { quando: 'passa de ~40 categorias e a comparação precisa ser precisa', use: 'tabular' },
+      {
+        quando: 'há VÁRIAS observações por grupo — a barra, mesmo com barra de erro, esconde a dispersão',
+        use: 'graph.range',
+        // média/mediana por grupo = há várias observações por trás de cada barra
+        check: { classe: 'estatico', medir: 'agregacao', de: 'metricasPlotadas', op: 'em', limite: ['avg', 'median'] },
+      },
+      {
+        quando: 'passa de ~40 categorias E a pergunta é composição (quanto cada parte é do todo)',
+        use: 'graph.treemap',
+        check: { classe: 'dado', medir: 'distinct', de: 'dim0', op: '>', limite: 40 },
+      },
+      {
+        quando: 'passa de ~40 categorias e a comparação precisa ser precisa',
+        use: 'tabular',
+        check: { classe: 'dado', medir: 'distinct', de: 'dim0', op: '>', limite: 40 },
+      },
     ],
     fallback: 'tabular',
     planHint:
@@ -319,7 +346,11 @@ export const STYLES = [
     label: 'Graph · linha (tempo)',
     question: 'evolução ao longo do tempo',
     breaks: [
-      { quando: 'passa de ~5 séries — vira espaguete e nenhuma fica legível', use: 'nested' },
+      {
+        quando: 'passa de ~5 séries — vira espaguete e nenhuma fica legível',
+        use: 'nested',
+        check: { classe: 'estatico', medir: 'metricasPlotadas', op: '>', limite: 5 },
+      },
     ],
     fallback: 'tabular',
     queryCount: 1,
@@ -351,7 +382,11 @@ export const STYLES = [
     label: 'Graph · bolhas (dispersão)',
     question: 'posição em DUAS medidas (ex.: volume × eficiência)',
     breaks: [
-      { quando: 'a 3ª métrica precisa ser LIDA com precisão — área é mal percebida, ela só ordena', use: 'tabular' },
+      {
+        quando: 'a 3ª métrica precisa ser LIDA com precisão — área é mal percebida, ela só ordena',
+        use: 'tabular',
+        naoVerificavel: 'depende da pergunta do leitor, não do dado',
+      },
     ],
     fallback: 'tabular',
     queryCount: 1,
@@ -390,8 +425,17 @@ export const STYLES = [
     // dimensões ou 2+ métricas — nenhuma barra carrega a seleção, e o estilo
     // continua sendo a tabela ordenada que sempre foi.
     breaks: [
-      { quando: 'passa de ~8 categorias na 2ª dimensão — a pilha vira faixa ilegível', use: 'tabular' },
-      { quando: 'a pergunta é a magnitude de UMA série, não a composição', use: 'graph.bar' },
+      {
+        quando: 'passa de ~8 categorias na 2ª dimensão — a pilha vira faixa ilegível',
+        use: 'tabular',
+        // só no cruzamento simples: fora dele o group já é tabela, não pilha
+        check: { classe: 'dado', medir: 'distinct', de: 'dim1', op: '>', limite: 8, so: 'cruzamentoSimples' },
+      },
+      {
+        quando: 'a pergunta é a magnitude de UMA série, não a composição',
+        use: 'graph.bar',
+        naoVerificavel: 'depende da pergunta do leitor, não do dado',
+      },
     ],
     fallback: 'tabular',
     queryCount: 1,
@@ -488,7 +532,11 @@ export const STYLES = [
     label: 'Mapa (Brasil por UF)',
     question: 'distribuição geográfica por UF',
     breaks: [
-      { quando: 'a métrica é CONTAGEM ABSOLUTA — o coroplético colore população e tamanho da UF, não a taxa', use: 'pointmap' },
+      {
+        quando: 'a métrica é CONTAGEM ABSOLUTA — o coroplético colore população e tamanho da UF, não a taxa',
+        use: 'pointmap',
+        check: { classe: 'estatico', medir: 'natureza', de: 'metric0', op: '=', limite: 'extensiva' },
+      },
     ],
     fallback: 'graph.bar',
     queryCount: 1,
@@ -513,8 +561,16 @@ export const STYLES = [
     label: 'Graph · treemap (composição)',
     question: 'composição: quanto cada parte representa do todo',
     breaks: [
-      { quando: 'a métrica pode ser NEGATIVA — área não representa sinal, e o valor some do gráfico', use: 'graph.bar' },
-      { quando: 'a comparação entre partes precisa ser lida com precisão — área é mal percebida', use: 'tabular' },
+      {
+        quando: 'a métrica pode ser NEGATIVA — área não representa sinal, e o valor some do gráfico',
+        use: 'graph.bar',
+        check: { classe: 'dado', medir: 'min', de: 'metric0', op: '<', limite: 0 },
+      },
+      {
+        quando: 'a comparação entre partes precisa ser lida com precisão — área é mal percebida',
+        use: 'tabular',
+        naoVerificavel: 'depende da pergunta do leitor, não do dado',
+      },
     ],
     fallback: 'graph.bar',
     queryCount: 1,
@@ -539,8 +595,17 @@ export const STYLES = [
     label: 'Graph · sankey (fluxo)',
     question: 'para onde vai / de onde vem — fluxo entre dois conjuntos',
     breaks: [
-      { quando: 'origem e destino são o MESMO conjunto e o fluxo volta — o sankey empilha o nó nos dois lados e a leitura se perde', use: 'tabular' },
-      { quando: 'passa de ~15 nós de cada lado', use: 'tabular' },
+      {
+        quando: 'origem e destino são o MESMO conjunto e o fluxo volta — o sankey empilha o nó nos dois lados e a leitura se perde',
+        use: 'tabular',
+        check: { classe: 'dado', medir: 'interseccao', de: ['dim0', 'dim1'], op: 'naoVazia' },
+      },
+      {
+        quando: 'passa de ~15 nós de cada lado',
+        use: 'tabular',
+        // o maior dos dois lados
+        check: { classe: 'dado', medir: 'distinct', de: ['dim0', 'dim1'], op: '>', limite: 15 },
+      },
     ],
     fallback: 'tabular',
     queryCount: 1,
@@ -564,8 +629,16 @@ export const STYLES = [
     label: 'Mapa de símbolo (Brasil por UF)',
     question: 'onde está o VOLUME — contagem absoluta no mapa',
     breaks: [
-      { quando: 'a métrica é taxa ou percentual — aí a cor da área lê melhor que o tamanho', use: 'areamap' },
-      { quando: 'são poucos lugares e a comparação precisa ser precisa', use: 'graph.bar' },
+      {
+        quando: 'a métrica é taxa ou percentual — aí a cor da área lê melhor que o tamanho',
+        use: 'areamap',
+        check: { classe: 'estatico', medir: 'natureza', de: 'metric0', op: '=', limite: 'intensiva' },
+      },
+      {
+        quando: 'são poucos lugares e a comparação precisa ser precisa',
+        use: 'graph.bar',
+        naoVerificavel: 'depende da pergunta do leitor ("poucos" não tem número na fonte)',
+      },
     ],
     fallback: 'graph.bar',
     queryCount: 1,
@@ -587,7 +660,11 @@ export const STYLES = [
     label: 'Graph · intervalo (faixa + centro)',
     question: 'a FAIXA onde os valores caem, não só a média',
     breaks: [
-      { quando: 'a pergunta é a FORMA da distribuição (bimodal? cauda?) — três números não a mostram', use: 'graph.histogram' },
+      {
+        quando: 'a pergunta é a FORMA da distribuição (bimodal? cauda?) — três números não a mostram',
+        use: 'graph.histogram',
+        naoVerificavel: 'depende da pergunta do leitor, não do dado',
+      },
     ],
     fallback: 'tabular',
     queryCount: 1,
@@ -608,7 +685,11 @@ export const STYLES = [
     label: 'Graph · posição no ranking (bump)',
     question: 'quem SUBIU e quem CAIU no ranking entre períodos',
     breaks: [
-      { quando: 'só há UM período no recorte — sem comparação não há movimento', use: 'graph.bar' },
+      {
+        quando: 'só há UM período no recorte — sem comparação não há movimento',
+        use: 'graph.bar',
+        check: { classe: 'dado', medir: 'distinct', de: 'dimTemporal', op: '=', limite: 1 },
+      },
     ],
     fallback: 'tabular',
     planHint: '2 dimensões — uma TEMPORAL (eixo) e a entidade rankeada (uma linha cada) — e 1 métrica que seja uma POSIÇÃO declarada no catálogo (derivada posicao(m, nível)). Se o catálogo não tiver nenhuma, NÃO use este estilo e diga isso em warnings. Use bump: {top: 10} para cortar o topo.',
@@ -646,7 +727,11 @@ export const STYLES = [
     label: 'Graph · distribuição (histograma)',
     question: 'a FORMA da distribuição de uma medida (onde os valores se concentram)',
     breaks: [
-      { quando: 'a comparação é ENTRE grupos — vários histogramas não cabem num eixo só', use: 'graph.range' },
+      {
+        quando: 'a comparação é ENTRE grupos — vários histogramas não cabem num eixo só',
+        use: 'graph.range',
+        naoVerificavel: 'depende da pergunta do leitor (e requires() já proíbe dimensão)',
+      },
     ],
     fallback: 'graph.range',
     planHint: 'UMA única métrica. NÃO acrescente p25/mediana/p75 ao lado: a forma já mostra isso, e o bloco com 2+ métricas é RECUSADO. A métrica só NOMEIA A COLUNA a observar; a agregação dela não é aplicada — o histograma conta as LINHAS DO FATO uma a uma, pelo valor BRUTO da coluna, não por médias nem totais. Portanto NÃO escreva ressalvas dizendo que ele reflete valores agregados: ele não reflete. Use uma métrica sum/avg/min/max da medida (nunca contagem, nunca derivada) e distribution: {bins: N}, N de 5 a 100 (~24). Com mais de ~15 faixas use orientation: horizontal — o eixo contíguo NÃO inclina rótulo (inclinar sugeriria categorias independentes), então em pé o ECharts começa a pular rótulo sim, rótulo não.',
@@ -677,7 +762,11 @@ export const STYLES = [
     label: 'Nested (pai → filhos, 1 query)',
     question: 'o MESMO recorte repetido para MUITOS grupos, lado a lado',
     breaks: [
-      { quando: 'há menos de ~3 grupos — pequenos múltiplos não compensam', use: 'group' },
+      {
+        quando: 'há menos de ~3 grupos — pequenos múltiplos não compensam',
+        use: 'group',
+        check: { classe: 'dado', medir: 'distinct', de: 'nestedParent', op: '<', limite: 3 },
+      },
     ],
     fallback: 'group',
     planHint: 'declare AS DUAS dimensões em "dims" e repita os nomes em nested.parent (o que separa os painéis) e nested.child (o eixo dentro de cada painel). childStyle: tabular | graph.bar | graph.line. Use limitPerGroup ~6 e maxGroups ~12. Os painéis dividem a MESMA escala, então servem para comparar grupos.',

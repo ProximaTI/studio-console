@@ -13,6 +13,7 @@ import { validateReportPlan } from '../shared/reportPlan.js';
 import { compileReport } from '../shared/reportCompiler.js';
 import { lintEvidenceCompat } from '../shared/evidenceLint.js';
 import { parseBlocks } from '../shared/parser.js';
+import { blocosDaPagina, medidasDe, sqlMedidas, avaliarBreaks } from '../shared/breakChecks.js';
 import { projectDirs } from './routes/projects.js';
 
 const SAMPLE_CAP = 200; // backstop — os limites do plano já mantêm bem abaixo
@@ -33,7 +34,10 @@ export function sampleize(sql, globalParams = []) {
  *  { errors }    — plano inválido (nada tocado)
  *  { error }     — falha de lint/política/amostra/gravação (nada mantido)
  *  { conflicts } — páginas existentes não cobertas por `overwrite` (nada gravado)
- *  { written, sampled } — sucesso
+ *  { written, sampled, avisos, naoVerificados } — sucesso; `avisos` são os
+ *                breaks verificados que dispararam (não bloqueiam), e
+ *                `naoVerificados` os blocos cujo dado não pôde ser medido
+ *                (amostra vazia, falha ou teto de amostra)
  */
 /**
  * @param {{alsoWrite?: [{abs: string, content: string}]}} opts — arquivos
@@ -71,6 +75,36 @@ export async function applyReport(project, plan, overwrite = [], { alsoWrite = [
       } catch (e) {
         return { error: `A página ${f.path} falhou na execução de amostra (query "${b.name}"): ${e.message}` };
       }
+    }
+  }
+
+  // 4b) `breaks` verificados (SPEC_breaks_verificados): lê os MARCADORES das
+  //     páginas compiladas e avisa quando o bloco cai num `quando` do registro
+  //     (~5 séries, contagem absoluta num coroplético…). AVISO, nunca bloqueio,
+  //     e nada nas páginas muda (D-B4). Uma query por bloco com check de dado,
+  //     no mesmo SAMPLE_CAP — passar do teto só deixa o bloco sem verificar.
+  const avisos = [];
+  const naoVerificados = [];
+  let medicoes = 0; // somam com `sampled` só contra o teto; `sampled` segue sendo as queries da página
+  const catalogos = new Map(loadCatalogs(project).filter((m) => m.valid).map((m) => [m.model, m.catalog]));
+  for (const f of files) {
+    for (const { meta, sql, titulo } of blocosDaPagina(f.content)) {
+      const medidas = medidasDe(meta);
+      let linha = null;
+      let erroMedicao = null;
+      if (medidas && sql) {
+        if (sampled + ++medicoes > SAMPLE_CAP) erroMedicao = `teto de ${SAMPLE_CAP} queries de amostra`;
+        else {
+          try {
+            linha = (await runQuery(sqlMedidas(sampleize(sql, plan.globalParams), medidas), project)).rows[0] || null;
+          } catch (e) {
+            erroMedicao = e.message;
+          }
+        }
+      }
+      const r = avaliarBreaks(meta, { medidas, linha, catalog: catalogos.get(meta.source?.name) || null, erroMedicao });
+      for (const a of r.avisos) avisos.push({ pagina: f.path, ...(titulo ? { titulo } : {}), ...a });
+      if (r.naoVerificado) naoVerificados.push({ pagina: f.path, bloco: meta.id, status: 'nao_verificado', motivo: r.naoVerificado });
     }
   }
 
@@ -141,5 +175,5 @@ export async function applyReport(project, plan, overwrite = [], { alsoWrite = [
     }
     return { error: `Falha ao promover os arquivos (${e.message}) — alterações revertidas em melhor esforço.` };
   }
-  return { written: files.map((f) => f.path), sampled };
+  return { written: files.map((f) => f.path), sampled, avisos, naoVerificados };
 }

@@ -239,6 +239,9 @@ Regras ao trabalhar com relatórios:
 1. Editor: abrir a página (localStorage `studio.file.<proj>` + `/projects/<proj>`), modo Dividido, dados renderizando, lint ✓.
 2. Publicar 📦 e ☁ e conferir no navegador (as 3 execuções devem concordar).
 3. `npx vitest run` **da raiz** `studio-console/` (nunca de `web/`) + `npx tsc --noEmit` em `web/` se tocou TypeScript.
+3b. `npm run audit:breaks` — lista os blocos que caem num `breaks` do registro (~5 séries,
+   contagem absoluta num coroplético, média em barra…). Resolva ou justifique cada aviso da
+   página que você mexeu; "não verificado (amostra vazia)" em página parametrizada é esperado.
 4. **Componente novo ⇒ registrar em `shared/evidenceLint.js`** (`CONSOLE_COMPONENTS` e, se não
    existir no Evidence core, `CUSTOM_NEEDS_PORT`). Sem isso o badge do editor acusa
    `unknown-component` como ERRO em toda página que o usa — foi o que aconteceu com

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import CodeMirror from '@uiw/react-codemirror';
 import { jget, jput, jpost, jdel } from '../api';
 import { alertDialog, confirmDialog, formDialog } from '../components/dialogs';
@@ -88,6 +88,12 @@ export default function ReportView() {
   const [content, setContent] = useState('');
   const [saved, setSaved] = useState(true);
   const [busy, setBusy] = useState('');
+  // `breaks` verificados do último build/geração (SPEC_breaks_verificados):
+  // avisos, nunca bloqueio. Quem gera pelo ✨ chega aqui com eles no state.
+  const location = useLocation();
+  const [verificacao, setVerificacao] = useState<{ avisos: any[]; naoVerificados: any[] } | null>(
+    (location.state as any)?.avisos ? { avisos: (location.state as any).avisos, naoVerificados: (location.state as any).naoVerificados || [] } : null
+  );
   const base = `/projects/${project}/reports/${slug}`;
 
   const load = useCallback(async () => {
@@ -123,6 +129,7 @@ export default function ReportView() {
       return;
     }
     if (r.error || r.errors) alertDialog(r.error || (r.errors || []).map((e: any) => `${e.path}: ${e.message}`).join('\n'), 'Build');
+    if (r.written) setVerificacao({ avisos: r.avisos || [], naoVerificados: r.naoVerificados || [] });
     await load();
   }
   async function reabsorver(pages?: string[], prose = false) {
@@ -175,6 +182,29 @@ export default function ReportView() {
         <div className="nb-spacer" />
         <button className="danger" onClick={excluir}>Excluir spec</button>
       </div>
+
+      {verificacao && (verificacao.avisos.length > 0 || verificacao.naoVerificados.length > 0) && (
+        <div className="panel" style={{ marginBottom: 12 }}>
+          <b>Avisos do build</b>{' '}
+          <span className="muted small">— as páginas foram geradas; isto não bloqueia (breaks verificados do registro de estilos)</span>
+          <ul style={{ margin: '8px 0 0' }}>
+            {verificacao.avisos.map((a, i) => (
+              <li key={i}>
+                <span className="mono small">{a.pagina}</span> · {a.titulo || a.bloco} · <b>{a.estilo}</b>: {a.quando} — medido{' '}
+                <b>{a.medido}</b> (limite {a.limite}) → use <b>{a.use}</b>
+              </li>
+            ))}
+            {verificacao.naoVerificados.map((n, i) => (
+              <li key={'nv' + i} className="muted">
+                <span className="mono small">{n.pagina}</span> · {n.bloco}: não verificado ({n.motivo})
+              </li>
+            ))}
+          </ul>
+          <button style={{ marginTop: 8 }} onClick={() => setVerificacao(null)}>
+            Fechar
+          </button>
+        </div>
+      )}
 
       <div className="wiz-steps">
         {ABAS.map((a) => (

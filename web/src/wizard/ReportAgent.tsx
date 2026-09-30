@@ -104,7 +104,10 @@ function ReportAgent({ project }: { project: string }) {
     }
     localStorage.setItem('studio.file.' + project, r.written[0]);
     // F6: a SPEC.md foi gravada junto — aterrissa na tela do relatório
-    navigate(r.spec ? `/projects/${project}/reports/${r.spec}` : '/projects/' + project);
+    // Os avisos do build (breaks verificados) viajam no state: a tela do relatório os lista.
+    navigate(r.spec ? `/projects/${project}/reports/${r.spec}` : '/projects/' + project, {
+      state: { avisos: r.avisos || [], naoVerificados: r.naoVerificados || [] },
+    });
   }
 
   const toggle = (k: string) => setDescartes((s) => {
