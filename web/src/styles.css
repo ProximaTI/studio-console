@@ -568,20 +568,24 @@ body[data-mode='dark'] .note { background: #1d2a36; }
 .qa.agent .qa-ico { color: var(--violet); }
 .qa.agent:hover { border-color: var(--violet); background: linear-gradient(180deg, rgba(107, 78, 245, 0.18), rgba(107, 78, 245, 0.07)); }
 
-/* CollaborationGraph (Cytoscape) */
-.collab-graph { position: relative; background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin: 12px 0; }
-.collab-tip {
-  display: none;
-  position: absolute;
-  z-index: 5;
-  background: rgba(17, 24, 39, 0.92);
-  color: #fff;
-  font-size: 12px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  pointer-events: none;
-  max-width: 280px;
-}
+/* RelationGraph (ECharts) — mesmo CSS de server/publish/assets.js */
+/* flex com quebra, não grid + @media: quem decide é a largura do CONTÊINER (no
+   editor Dividido a janela é larga e a pré-visualização, estreita) */
+.relgraph{display:flex;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-radius:10px;margin:12px 0;overflow:hidden}
+.relgraph-canvas{flex:3 1 420px;min-width:0;padding:6px}
+/* linhas por sombra: ao lado, a de cima sai do contêiner (recortada) e fica a
+   da esquerda; quebrado para baixo, o inverso */
+.relgraph-panel{flex:1 0 240px;box-shadow:-1px 0 0 var(--border),0 -1px 0 var(--border);padding:16px;font-size:13px;overflow:auto;max-height:520px}
+.relgraph-panel h3{margin:8px 0 4px;font-size:16px}
+.relgraph-value{font-size:22px;font-weight:700;margin:2px 0 8px;font-variant-numeric:tabular-nums}
+.relgraph-badge{display:inline-block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);border:1px solid var(--border);border-radius:100px;padding:1px 8px}
+.relgraph-panel ul{list-style:none;margin:8px 0;padding:0}
+.relgraph-panel li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--border)}
+.relgraph-panel li button{background:none;border:0;padding:0;text-align:left;color:inherit;cursor:pointer;font-size:12px}
+.relgraph-panel li button:hover{text-decoration:underline}
+.relgraph-panel li span{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.relgraph-reset{margin-top:8px;font-size:12px;cursor:pointer;background:none;border:1px solid var(--border);border-radius:6px;padding:3px 8px;color:inherit}
+.relgraph-link{display:inline-block;margin:0 0 8px;font-size:12px;font-weight:600}
 
 /* ---- Linter de compatibilidade Evidence (badge + painel no editor) ---- */
 .lint-wrap { position: relative; }

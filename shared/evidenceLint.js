@@ -20,6 +20,7 @@ const CONSOLE_COMPONENTS = new Set([
   'Note', 'LinkButton', 'Grid', 'Card', 'CardTitle', 'CardBody',
   'Tabs', 'Tab', 'Details', 'Value', 'AreaMap', 'div',
   'TextInput', 'Slider', 'DateRange', 'Repeat', 'RangeChart', 'PointMap', 'Treemap', 'SankeyDiagram',
+  'RelationGraph',
 ]);
 
 // Componentes do Evidence core (docs.evidence.dev). Lista curada.
@@ -37,15 +38,17 @@ const EVIDENCE_COMPONENTS = new Set([
 // Custom na console: no Evidence exigem um componente Svelte instalado no projeto.
 const CUSTOM_NEEDS_PORT = {
   CollaborationGraph:
-    'componente custom — no deploy Evidence, instale o port Svelte (já existe no repo, criado junto com a versão React)',
+    'grafo de rede da console (mesmo motor do RelationGraph) — no deploy Evidence, copie para components/ os portes de evidence-components/ (CollaborationGraph.svelte e RelationGraph.svelte), o helper studioEvidence.js e o motor (shared/relationGraph.js + format.js + designTokens.js)',
   ConnectionMap:
-    'componente custom da console — não existe no Evidence core; será preciso criar um componente Svelte no projeto Evidence',
+    'mapa de conexões da console — não existe no Evidence core; no deploy Evidence, copie para components/ o porte evidence-components/ConnectionMap.svelte, o helper studioEvidence.js e o motor (shared/mapOption.js + format.js + designTokens.js), e os contornos web/public/maps/*.geo.json para static/maps/',
   Repeat:
-    'container Nested (F3) — pleno no runtime próprio e nos dois Publish; deploy Evidence exige Repeat.svelte (P2 sob demanda)',
+    'container Nested (F3) — não existe no Evidence core; no deploy Evidence, copie para components/ o porte evidence-components/Repeat.svelte, o helper studioEvidence.js e o motor (shared/smallMultiples.js + chartOption.js + format.js + designTokens.js)',
   Treemap:
-    'composição hierárquica — não existe no Evidence core (o core tem apenas a família de barras para parte-de-um-todo); no deploy Evidence, crie um Treemap.svelte',
+    'composição hierárquica — não existe no Evidence core (o core tem apenas a família de barras para parte-de-um-todo); no deploy Evidence, copie para components/ o porte evidence-components/Treemap.svelte, o helper studioEvidence.js e o motor (shared/chartOption.js + format.js + designTokens.js)',
+  RelationGraph:
+    'grafo de relações da console (rede ou camadas; clique isola as relações de um nó) — não existe no Evidence core; no deploy Evidence, copie para components/ o porte evidence-components/RelationGraph.svelte, o helper studioEvidence.js e o motor (shared/relationGraph.js + format.js + designTokens.js)',
   RangeChart:
-    'marca de intervalo (faixa + centro) da console — o equivalente mais próximo no Evidence core é <BoxPlot>, que tem outra premissa de entrada (linhas cruas, não p25/mediana/p75 já agregados); no deploy Evidence, crie um RangeChart.svelte',
+    'marca de intervalo (faixa + centro) da console — o equivalente mais próximo no Evidence core é <BoxPlot>, que tem outra premissa de entrada (linhas cruas, não p25/mediana/p75 já agregados); no deploy Evidence, copie para components/ o porte evidence-components/RangeChart.svelte, o helper studioEvidence.js e o motor (shared/chartOption.js + format.js + designTokens.js)',
 };
 
 // Existem na console mas NÃO no Evidence core.

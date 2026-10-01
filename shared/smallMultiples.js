@@ -72,3 +72,38 @@ export function isPanelChart(childStyle) {
 
 /** Altura do painel: menor que um gráfico solto — o ponto é ver muitos juntos. */
 export const PANEL_HEIGHT = 156;
+
+/** Atributos que o Repeat lê — fonte única para o porte Svelte declarar as props. */
+export const REPEAT_ATTRS = ['by', 'maxGroups', 'childStyle', 'x', 'y'];
+
+/**
+ * Tudo o que um renderizador do <Repeat> precisa, calculado num lugar só — o
+ * editor, os publicados e o porte Svelte do Evidence só desenham o resultado.
+ * Antes, editor e publicados repetiam a conta (e o aviso de corte saía com
+ * textos diferentes nos dois).
+ *
+ * @returns {{childStyle, painel, kind, maxGroups, total, domain,
+ *            aviso: string|null, grupos: {key, rows, cols}[]}}
+ *   `cols`: colunas da tabela-filha, sem as de partição (`by`) e sem `_rn`.
+ */
+export function repeatPlan(rows, attrs) {
+  const a = attrs || {};
+  const by = String(a.by || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const maxGroups = Number(a.maxGroups) || 50;
+  const childStyle = a.childStyle || 'tabular';
+  const painel = isPanelChart(childStyle);
+  const kind = childStyle === 'graph.line' ? 'line' : 'bar';
+  const { groups, total } = partitionBy(rows, by, maxGroups);
+  const ocultas = new Set([...by, '_rn']);
+  return {
+    childStyle,
+    painel,
+    kind,
+    maxGroups,
+    total,
+    // UMA escala para todos os painéis, calculada sobre o que será exibido
+    domain: painel ? sharedDomain(groups, a.y, kind) : null,
+    aviso: total > maxGroups ? `⚠ ${total} grupos — mostrando os primeiros ${maxGroups} (maxGroups). Filtre ou aumente o limite.` : null,
+    grupos: groups.map((g) => ({ key: g.key, rows: g.rows, cols: Object.keys(g.rows[0] || {}).filter((c) => !ocultas.has(c)) })),
+  };
+}

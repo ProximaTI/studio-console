@@ -1,13 +1,15 @@
 // Compilador de relatório (F5, M28): a ÚNICA regra de geração semântica —
 // o web (vbState) delega para cá; o server compila planos multipágina com o
 // mesmo código. IA nunca gera SQL/Markdown: tudo sai daqui, determinístico.
-import { compileViewblock } from './viewStyles.js';
+import { compileViewblock, drawsDataTable } from './viewStyles.js';
 import {
   compileCatalogSql,
   compileDistributionSql,
   compileFilterPreds,
   dimAliasOf,
   dimExprOf,
+  dimExtraCols,
+  dimNodeMeta,
   isRankMetric,
   metricInfo,
 } from './semanticCompile.js';
@@ -87,6 +89,22 @@ export function compileSemanticBlock({
     ...(orientation ? { orientation } : {}),
     children: [],
   };
+  // Colunas descritivas das dimensões columns+key (o nome ao lado do código):
+  // só quando o bloco é tabela — num gráfico elas não têm onde aparecer, e o
+  // marcador dos blocos-gráfico fica byte-idêntico.
+  if (drawsDataTable(vb))
+    vb.dims = vb.dims.map((d, i) => {
+      const extras = dimExtraCols(catalog, catSel.dims[i]);
+      return extras.length ? { ...d, extras } : d;
+    });
+  // Atributos de nó das duas pontas (graph.network): rótulo, grupo, camada,
+  // valor, descrição — só nesse estilo, para o marcador dos demais ficar
+  // byte-idêntico. Vêm do catálogo a cada compilação (a absorção não os lê).
+  if (style === 'graph.network')
+    vb.dims = vb.dims.map((d, i) => {
+      const node = dimNodeMeta(catalog, catSel.dims[i]);
+      return node ? { ...d, node } : d;
+    });
   // A bifurcação do produto vive AQUI, no funil, e em nenhum outro lugar: um
   // histograma conta observações por faixa, o que precisa das linhas do fato
   // antes do group by — não dá para embrulhar a base agregada. O registro de

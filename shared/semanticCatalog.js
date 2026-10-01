@@ -171,6 +171,40 @@ export function validateCatalog(cat, factColumns) {
       if (!d.key) err(p + '.key', 'obrigatório quando há columns');
       else if (!d.columns.includes(d.key)) err(p + '.key', `"${d.key}" precisa estar em columns`);
     }
+    // `titles`: cabeçalho das colunas descritivas na tabela (a chave usa `label`).
+    if (d.titles !== undefined) {
+      if (!hasCols) err(p + '.titles', 'só vale com columns — dá título às colunas além da chave');
+      else if (!d.titles || typeof d.titles !== 'object' || Array.isArray(d.titles)) err(p + '.titles', 'mapa coluna → título');
+      else
+        for (const [c, t] of Object.entries(d.titles)) {
+          if (!d.columns.includes(c)) err(`${p}.titles.${c}`, `"${c}" não está em columns`);
+          else if (c === d.key) err(`${p}.titles.${c}`, 'a chave usa o label da dimensão — titles é para as outras colunas');
+          if (typeof t !== 'string' || !t.trim()) err(`${p}.titles.${c}`, 'título em texto');
+        }
+    }
+    // `node`: a dimensão é NÓ de grafo (graph.network) — quais colunas dela dão
+    // o rótulo, o grupo (cor), a camada (coluna do layout), o valor e a descrição
+    // do nó. Só colunas da própria dimensão: são as que o SQL compilado seleciona.
+    if (d.node !== undefined) {
+      const NODE_KEYS = ['label', 'group', 'layer', 'value', 'detail'];
+      if (!hasCols) err(p + '.node', 'só vale com columns — os atributos do nó são colunas da própria dimensão');
+      else if (!d.node || typeof d.node !== 'object' || Array.isArray(d.node)) err(p + '.node', `mapa atributo → coluna (${NODE_KEYS.join(', ')})`);
+      else
+        for (const [k, c] of Object.entries(d.node)) {
+          if (!NODE_KEYS.includes(k)) err(`${p}.node.${k}`, `atributo desconhecido — use ${NODE_KEYS.join(', ')}`);
+          else if (!d.columns.includes(c)) err(`${p}.node.${k}`, `"${c}" não está em columns`);
+        }
+    }
+    // `hidden`: colunas da dimensão que a tabela NÃO mostra (ids técnicos).
+    if (d.hidden !== undefined) {
+      if (!hasCols) err(p + '.hidden', 'só vale com columns — esconde colunas além da chave');
+      else if (!Array.isArray(d.hidden)) err(p + '.hidden', 'lista de colunas');
+      else
+        for (const c of d.hidden) {
+          if (!d.columns.includes(c)) err(`${p}.hidden`, `"${c}" não está em columns`);
+          else if (c === d.key) err(`${p}.hidden`, 'a chave identifica a linha — não pode ser escondida');
+        }
+    }
     if (hasBins) {
       const b = d.bins || {};
       if (typeof b.column !== 'string') err(p + '.bins.column', 'obrigatório');

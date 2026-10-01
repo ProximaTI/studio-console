@@ -19,7 +19,16 @@ import { formatNumber, cmpCell } from './format.js';
 import { buildChartOption, buildRangeOption, buildTreemapOption, buildSankeyOption } from './chartOption.js';
 import { buildMapOption, buildAreaMapOption, buildPointMapOption } from './mapOption.js';
 import { chartPaletteOf, sequentialPaletteOf } from './designTokens.js';
-import { partitionBy, sharedDomain, isPanelChart, PANEL_HEIGHT } from './smallMultiples.js';
+import {
+  relationGraphModel,
+  relationGraphLayout,
+  buildRelationGraphOption,
+  relationInspector,
+  relationArrow,
+  initialSelection,
+  collabAttrs,
+} from './relationGraph.js';
+import { repeatPlan, PANEL_HEIGHT } from './smallMultiples.js';
 
 /**
  * Link interno ('/', '/listagem/', '/ies/USP/') → irmão publicado, ou null
@@ -190,41 +199,31 @@ export function createPublishRenderer(ctx) {
     // Nested (F3 §5): query ÚNICA particionada; o container agrupa por chave-pai
     // e injeta cada partição no bloco-filho — partição no CLIENTE, sem N+1.
     if (name === 'Repeat') {
-      const by = String(a.by || '').split(',').map((s) => s.trim()).filter(Boolean);
-      const maxGroups = Number(a.maxGroups) || 50;
-      const childStyle = a.childStyle || 'tabular';
-      const painel = isPanelChart(childStyle);
-      // Partição e ESCALA vêm de shared/ — a mesma regra que o editor usa.
-      const part = partitionBy(rows, by, maxGroups);
-      const groups = part.groups;
-      const domain = painel ? sharedDomain(groups, a.y, childStyle === 'graph.line' ? 'line' : 'bar') : null;
-      const wrap = el('div', painel ? 'repeat repeat-grid' : 'repeat');
+      // Partição, escala comum e aviso de corte vêm de repeatPlan
+      // (shared/smallMultiples.js) — a mesma conta do editor e do porte Svelte.
+      const plano = repeatPlan(rows, a);
+      const wrap = el('div', plano.painel ? 'repeat repeat-grid' : 'repeat');
       app.appendChild(wrap); // no DOM antes dos filhos — echarts precisa medir
-      if (part.total > maxGroups) {
-        wrap.appendChild(el('div', 'err', '⚠ ' + part.total + ' grupos — mostrando os primeiros ' + maxGroups + ' (maxGroups).'));
-      }
-      const hidden = {};
-      by.concat(['_rn']).forEach((c) => (hidden[c] = true));
-      groups.forEach((g) => {
+      if (plano.aviso) wrap.appendChild(el('div', 'err', htmlesc(plano.aviso)));
+      plano.grupos.forEach((g) => {
         const box = el('div', 'repeat-group');
         wrap.appendChild(box);
         box.appendChild(el('div', 'repeat-title', htmlesc(g.key)));
-        if (childStyle === 'tabular') {
-          const cols = Object.keys(g.rows[0] || {}).filter((c) => !hidden[c]);
-          let html = '<thead><tr>' + cols.map((c) => '<th>' + htmlesc(c) + '</th>').join('') + '</tr></thead><tbody>';
+        if (plano.childStyle === 'tabular') {
+          let html = '<thead><tr>' + g.cols.map((c) => '<th>' + htmlesc(c) + '</th>').join('') + '</tr></thead><tbody>';
           g.rows.forEach((r) => {
-            html += '<tr>' + cols.map((c) => '<td>' + htmlesc(r[c] == null ? '' : r[c]) + '</td>').join('') + '</tr>';
+            html += '<tr>' + g.cols.map((c) => '<td>' + htmlesc(r[c] == null ? '' : r[c]) + '</td>').join('') + '</tr>';
           });
           box.appendChild(el('table', 'grid', html + '</tbody>'));
         } else {
           chart(box, PANEL_HEIGHT).setOption(
             buildChartOption({
-              kind: childStyle === 'graph.line' ? 'line' : 'bar',
+              kind: plano.kind,
               rows: g.rows,
               attrs: { x: a.x, y: a.y },
               palette,
               dark: ctx.theme && ctx.theme.mode === 'dark',
-              yDomain: domain,
+              yDomain: plano.domain,
             }),
             true
           );
@@ -370,6 +369,91 @@ export function createPublishRenderer(ctx) {
     if (name === 'Treemap' || name === 'SankeyDiagram') {
       const build = name === 'Treemap' ? buildTreemapOption : buildSankeyOption;
       chart(app, a.height ? Number(a.height) : 420).setOption(build({ rows, attrs: a, palette, dark }), true);
+      return;
+    }
+    if (name === 'RelationGraph' || name === 'CollaborationGraph') {
+      // Motor único dos grafos (shared/relationGraph.js) — o mesmo do editor e
+      // do porte Svelte; aqui só o estado da seleção e o painel em DOM. O
+      // CollaborationGraph é um adaptador de props (antes: Cytoscape só no
+      // editor, e o publicado mostrava o texto "Componente: CollaborationGraph").
+      const ga = name === 'CollaborationGraph' ? collabAttrs(a) : a;
+      const edgeRows = ctx.dataFor(ga.data) || [];
+      const nodeRows = ga.nodes ? ctx.dataFor(ga.nodes) || [] : [];
+      const erro = edgeRows.__error || nodeRows.__error;
+      if (erro) {
+        app.appendChild(el('div', 'err', htmlesc(erro)));
+        return;
+      }
+      const model = relationGraphModel({ nodeRows, edgeRows, attrs: ga });
+      if (!model.nodes.length) {
+        app.appendChild(el('div', 'muted', 'Sem dados para o grafo.'));
+        return;
+      }
+      const layout = relationGraphLayout(model, ga); // uma vez: a seleção não move nós
+      const box = el('div', 'relgraph');
+      const canvas = el('div', 'relgraph-canvas');
+      const panel = el('aside', 'relgraph-panel');
+      box.appendChild(canvas);
+      box.appendChild(panel);
+      app.appendChild(box);
+      const c = chart(canvas, Number(ga.height) || 480);
+      c.getDom().style.border = '0';
+      c.getDom().style.margin = '0';
+      let sel = initialSelection(model, ga);
+      const desenha = () => {
+        // tamanho REAL do gráfico: o motor põe os nós em pixels (escala 1:1 no
+        // ECharts — sem isso o nó vira elipse quando a largura muda)
+        c.resize();
+        const size = { width: c.getWidth(), height: c.getHeight() };
+        c.setOption(buildRelationGraphOption({ model, layout, selected: sel, palette, dark, attrs: ga, size }), true);
+        panel.innerHTML = '';
+        const info = sel ? relationInspector(model, sel, ga) : null;
+        if (!info) {
+          panel.appendChild(el('p', 'muted', htmlesc(ga.hint || 'Clique num nó para isolar as relações dele.')));
+          return;
+        }
+        if (info.group) panel.appendChild(el('span', 'relgraph-badge', htmlesc(info.group)));
+        panel.appendChild(el('h3', '', htmlesc(info.label)));
+        panel.appendChild(el('div', 'relgraph-value', htmlesc(info.valueText)));
+        if (info.detail) panel.appendChild(el('p', '', htmlesc(info.detail)));
+        // Link só com destino NESTE artefato (como os do texto): nunca um 404.
+        const destino = info.link ? appHref(info.link) : null;
+        if (destino) {
+          const ln = el('a', 'relgraph-link', 'Abrir página ›');
+          ln.href = destino;
+          panel.appendChild(ln);
+        }
+        panel.appendChild(el('small', '', info.relations.length + ' relações diretas'));
+        const ul = el('ul');
+        for (const r of info.relations) {
+          const li = el('li');
+          const b = el('button', '', htmlesc(relationArrow(r.dir) + r.label));
+          b.onclick = () => {
+            sel = r.id;
+            desenha();
+          };
+          li.appendChild(b);
+          li.appendChild(el('span', '', htmlesc(r.valueText)));
+          ul.appendChild(li);
+        }
+        panel.appendChild(ul);
+        const reset = el('button', 'relgraph-reset', '↺ ver o grafo inteiro');
+        reset.onclick = () => {
+          sel = null;
+          desenha();
+        };
+        panel.appendChild(reset);
+      };
+      c.on('click', (p) => {
+        if (p.dataType !== 'node') return;
+        sel = p.data.id === sel ? null : p.data.id;
+        desenha();
+      });
+      desenha();
+      // ResizeObserver, não só o resize da janela: o grafo que nasce oculto
+      // (Details fechado, aba inativa) muda de tamanho sem evento de janela.
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => desenha()).observe(canvas);
+      else window.addEventListener('resize', desenha);
       return;
     }
     if (name === 'RangeChart') {

@@ -5,7 +5,7 @@ com 1 linha por atendimento. As páginas desta pasta são **artesanais** (Markdo
 SQL no dialeto Evidence); o relatório em *Relatórios* é **gerado** a partir de uma
 spec, com View Blocks reeditáveis.
 
-**Páginas:** [Visão geral](/) · [Faturamento](/faturamento/) · [Comissões](/comissoes/) · [Atendimentos](/atendimentos/) · [Mapas](/mapas/) · [Profissionais](/prof/)
+**Páginas:** [Visão geral](/) · [Faturamento](/faturamento/) · [Comissões](/comissoes/) · [Atendimentos](/atendimentos/) · [Mapas](/mapas/) · [Profissionais](/prof/) · [Jornada do cliente](/jornada/)
 
 ```sql anos
 select '%' as valor, 'Todos os anos' as rotulo

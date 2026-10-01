@@ -12,6 +12,7 @@
     · onde está o VOLUME — contagem absoluta no mapa ............ pointmap
     · composição: quanto cada parte representa do todo .......... graph.treemap
     · para onde vai / de onde vem — fluxo entre dois conjuntos .. graph.sankey
+    · quem se liga a quem, e com que peso — rede de relações .... graph.network
     · o MESMO recorte repetido para MUITOS grupos, lado a lado .. nested
 - CONTRATOS (o compilador RECUSA o bloco que não atender): tabular precisa de ≥1 dimensão e ≥1 métrica;
   graph.bar precisa de exatamente 1 dimensão e ≥1 métrica; graph.line precisa de 1 dimensão TEMPORAL
@@ -25,7 +26,9 @@
   com coluna de UF (uf/sigla — marcada mapa_uf no catálogo; região, município ou país NÃO servem) e ≥1
   métrica; graph.treemap precisa de 1 ou 2 dimensões (a 2ª aninha dentro da 1ª) e EXATAMENTE 1 métrica;
   graph.sankey precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO, e 1 métrica (a largura do
-  fluxo); nested configure a divisão pai/filho e o estilo do filho (precisa de ≥2 dimensões e ≥1 métrica).
+  fluxo); graph.network precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO, e 1 métrica (o peso
+  da ligação); nested configure a divisão pai/filho e o estilo do filho (precisa de ≥2 dimensões e ≥1
+  métrica).
 - NÃO use: tabular quando a pergunta é comparação, não consulta — a tabela esconde a forma → use
   graph.bar; graph.bar quando há VÁRIAS observações por grupo — a barra, mesmo com barra de erro, esconde a
   dispersão → use graph.range; graph.bar quando passa de ~40 categorias E a pergunta é composição (quanto
@@ -44,8 +47,11 @@
   representa sinal, e o valor some do gráfico → use graph.bar; graph.treemap quando a comparação entre
   partes precisa ser lida com precisão — área é mal percebida → use tabular; graph.sankey quando origem e
   destino são o MESMO conjunto e o fluxo volta — o sankey empilha o nó nos dois lados e a leitura se perde
-  → use tabular; graph.sankey quando passa de ~15 nós de cada lado → use tabular; nested quando há menos de
-  ~3 grupos — pequenos múltiplos não compensam → use group.
+  → use graph.network; graph.sankey quando passa de ~15 nós de cada lado → use tabular; graph.network
+  quando as ligações são um fluxo que se conserva de etapa em etapa — o que sai de cada nó soma o que entra
+  → use graph.sankey; graph.network quando passa de ~60 nós de um mesmo lado (origem ou destino) — o grafo
+  vira novelo e nenhum rótulo se lê → use tabular; nested quando há menos de ~3 grupos — pequenos múltiplos
+  não compensam → use group.
 - graph.bar: orientation: horizontal quando o rótulo da categoria é TEXTO LONGO (nome de instituição,
   periódico, editora, área) ou passa de ~12 categorias — em pé o rótulo inclina 30° e o eixo corta.
   Vertical (padrão) para poucas categorias curtas e para qualquer coisa ordenada no tempo.

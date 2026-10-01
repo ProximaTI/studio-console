@@ -1,0 +1,38 @@
+model: jornada
+label: "Rede de salões — jornada do cliente entre serviços"
+description: >-
+  Uma linha por troca de serviço entre visitas consecutivas do mesmo cliente
+  ("serviço de antes → serviço seguinte"), em qualquer unidade. A métrica conta
+  quantas vezes a troca aconteceu. Repetir o mesmo serviço não é troca (fica na
+  descrição de cada serviço). Exemplo de referência do estilo graph.network: as
+  duas dimensões declaram `node:` (família, atendimentos, descrição do serviço).
+synonyms: [jornada, retorno, próximo serviço, recorrência, troca de serviço, rede de serviços]
+fact: jornada_servicos
+grain: [origem, destino]
+
+dimensions:
+  origem:
+    columns: [origem, origem_familia, origem_atendimentos, origem_detalhe]
+    key: origem
+    label: "Serviço de antes"
+    titles: { origem_familia: "Família" }
+    hidden: [origem_atendimentos, origem_detalhe]
+    node: { label: origem, group: origem_familia, value: origem_atendimentos, detail: origem_detalhe }
+  destino:
+    columns: [destino, destino_familia, destino_atendimentos, destino_detalhe]
+    key: destino
+    label: "Serviço seguinte"
+    titles: { destino_familia: "Família" }
+    hidden: [destino_atendimentos, destino_detalhe]
+    node: { label: destino, group: destino_familia, value: destino_atendimentos, detail: destino_detalhe }
+  familia_origem:
+    column: origem_familia
+    label: "Família do serviço de antes"
+    description: "Cabelo · Unhas · Barba."
+
+metrics:
+  retornos:
+    agg: sum
+    column: retornos
+    label: "Trocas de serviço"
+    fmt: num0

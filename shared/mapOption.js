@@ -7,6 +7,12 @@ import { formatNumber } from './format.js';
 
 import { chartPaletteOf } from './designTokens.js';
 
+/**
+ * Atributos que o ConnectionMap lê — fonte única para o porte Svelte
+ * (evidence-components/ConnectionMap.svelte) declarar as props uma a uma.
+ */
+export const CONNECTION_MAP_ATTRS = ['map', 'fromLat', 'fromLon', 'toLat', 'toLon', 'fromName', 'from', 'toName', 'to', 'weight', 'animated', 'title'];
+
 export function buildMapOption({ rows, attrs, palette, dark }) {
   const a = attrs || {};
   const mapName = a.map === 'brazil' ? 'brazil' : 'world';

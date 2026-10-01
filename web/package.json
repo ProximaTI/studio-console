@@ -13,7 +13,6 @@
     "@codemirror/lang-sql": "^6.8.0",
     "@duckdb/duckdb-wasm": "^1.33.1-dev45.0",
     "@uiw/react-codemirror": "^4.23.7",
-    "cytoscape": "^3.34.0",
     "echarts": "^5.5.1",
     "echarts-for-react": "^3.0.2",
     "markdown-it": "^14.1.0",

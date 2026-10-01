@@ -341,6 +341,9 @@ function to100(series, nCats) {
 // ponto no centro. Uma marca por categoria, não três.
 //
 // attrs: x (categoria), low, mid, high (colunas), yFmt, title, yAxisTitle.
+/** Atributos que o RangeChart lê — fonte única para o porte Svelte declarar as props. */
+export const RANGE_ATTRS = ['x', 'low', 'mid', 'high', 'yFmt', 'yAxisTitle', 'title', 'refLine'];
+
 export function buildRangeOption({ rows, attrs, palette, dark }) {
   const a = attrs || {};
   const txt = axisLabelColor(dark);
@@ -425,6 +428,9 @@ export function buildRangeOption({ rows, attrs, palette, dark }) {
 //
 // attrs: x (dimensão externa), inner (dimensão aninhada, opcional),
 //   y (métrica), yFmt, title.
+/** Atributos que o Treemap lê — fonte única para o porte Svelte declarar as props. */
+export const TREEMAP_ATTRS = ['x', 'inner', 'y', 'yFmt', 'title'];
+
 export function buildTreemapOption({ rows, attrs, palette, dark }) {
   const a = attrs || {};
   rows = rows || [];

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { partitionBy, sharedDomain, isPanelChart, PANEL_HEIGHT } from '../shared/smallMultiples.js';
+import { partitionBy, sharedDomain, isPanelChart, PANEL_HEIGHT, repeatPlan } from '../shared/smallMultiples.js';
 import { buildChartOption } from '../shared/chartOption.js';
 
 // Saída típica do estilo `nested`: UMA query já particionada e ordenada
@@ -102,5 +102,28 @@ describe('forma do painel', () => {
     expect(isPanelChart('graph.line')).toBe(true);
     expect(isPanelChart('tabular')).toBe(false);
     expect(PANEL_HEIGHT).toBeLessThan(220); // menor que um gráfico solto: vê-se muitos juntos
+  });
+});
+
+describe('repeatPlan — a conta única do <Repeat> (editor, publicados e porte Evidence)', () => {
+  it('painéis de barra: escala comum ancorada no zero, grupos na ordem do SQL', () => {
+    const p = repeatPlan(ROWS, { by: 'regiao', childStyle: 'graph.bar', x: 'servico', y: 'faturamento' });
+    expect(p).toMatchObject({ painel: true, kind: 'bar', childStyle: 'graph.bar', total: 2, aviso: null });
+    expect(p.domain).toEqual({ min: 0, max: 100 });
+    expect(p.grupos.map((g) => g.key)).toEqual(['Sudeste', 'Norte']);
+  });
+  it('tabela: sem as colunas de partição nem _rn; aviso quando corta em maxGroups', () => {
+    const p = repeatPlan(ROWS, { by: 'regiao', childStyle: 'tabular', maxGroups: 1 });
+    expect(p).toMatchObject({ painel: false, domain: null, total: 2 });
+    expect(p.grupos).toHaveLength(1);
+    expect(p.grupos[0].cols).toEqual(['servico', 'faturamento']);
+    expect(p.aviso).toBe('⚠ 2 grupos — mostrando os primeiros 1 (maxGroups). Filtre ou aumente o limite.');
+  });
+  it('linha usa o intervalo dos dados com folga de 5% (a forma), não o zero', () => {
+    const p = repeatPlan(ROWS, { by: 'regiao', childStyle: 'graph.line', y: 'faturamento' });
+    expect(p.kind).toBe('line');
+    // dados de 4 a 100: folga de 5% de 96 nas duas pontas
+    expect(p.domain.min).toBeCloseTo(4 - 4.8, 6);
+    expect(p.domain.max).toBeCloseTo(100 + 4.8, 6);
   });
 });

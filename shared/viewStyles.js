@@ -113,12 +113,35 @@ function dataTableBody(vb, qname) {
   const hasMeta = (vb.metrics || []).some((m) => m.label || m.fmt) || (vb.dims || []).some((d) => d.label);
   if (!hasMeta) return `${abre}/>`;
   const cols = [
-    ...(vb.dims || []).map((d) => `  <Column id=${dimAlias(d)}${d.label ? ` title="${attrEsc(d.label)}"` : ''}/>`),
+    // `extras`: colunas descritivas de uma dimensão columns+key (nome ao lado
+    // do código), logo depois da chave.
+    ...(vb.dims || []).flatMap((d) => [
+      `  <Column id=${dimAlias(d)}${d.label ? ` title="${attrEsc(d.label)}"` : ''}/>`,
+      ...(d.extras || []).map((x) => `  <Column id=${x.column}${x.title ? ` title="${attrEsc(x.title)}"` : ''}/>`),
+    ]),
     ...(vb.metrics || []).map(
       (m) => `  <Column id=${metricAlias(m)}${m.label ? ` title="${attrEsc(m.label)}"` : ''}${m.fmt ? ` fmt=${m.fmt}` : ''}/>`
     ),
   ];
   return `${abre}>\n${cols.join('\n')}\n</DataTable>`;
+}
+
+/**
+ * <RelationGraph> de uma query só: as pontas e seus atributos de nó vêm na
+ * própria linha da aresta (vb.dims[i].node, preenchido pelo catálogo). Sem
+ * `node`, o rótulo do nó é a chave da dimensão.
+ */
+function relationGraphBody(vb, qname) {
+  const [o, d] = vb.dims || [];
+  const m = (vb.metrics || [])[0];
+  const attrs = [`data={${qname}}`, `source=${dimAlias(o)}`, `target=${dimAlias(d)}`, `edgeValue=${metricAlias(m)}`];
+  const ATR = { label: 'Label', group: 'Group', layer: 'Layer', value: 'Value', detail: 'Detail' };
+  for (const [dim, lado] of [[o, 'source'], [d, 'target']])
+    for (const [k, suf] of Object.entries(ATR)) if (dim.node && dim.node[k]) attrs.push(`${lado}${suf}=${dim.node[k]}`);
+  // código simples (num1, pct0) sai sem aspas, como nos outros estilos; formato
+  // Excel ("R$#,##0.0") leva aspas — `$`, `#` e `,` não são seguros sem elas.
+  if (m.fmt) attrs.push(/^\w+$/.test(m.fmt) ? `fmt=${m.fmt}` : `fmt="${attrEsc(m.fmt)}"`);
+  return `<RelationGraph ${attrs.join(' ')}/>`;
 }
 
 /** Estilos que desenham uma <DataTable> e por isso aceitam `table`. */
@@ -129,7 +152,7 @@ export const TABLE_STYLES = ['tabular', 'group'];
  * graph.line reordena por fora (o eixo de tempo tem de sair cronológico). Aceitar
  * `order` neles seria silêncio — o autor declara uma ordem que não acontece.
  */
-export const ORDER_IGNORED_STYLES = ['pivot', 'graph.histogram', 'graph.line'];
+export const ORDER_IGNORED_STYLES = ['pivot', 'graph.histogram', 'graph.line', 'graph.network'];
 
 /** Estilos que desenham linha de referência (`reference`). */
 export const REFERENCE_STYLES = ['graph.bar', 'graph.line', 'graph.bubble', 'graph.range'];
@@ -220,6 +243,16 @@ const refMetricNames = (vb) =>
  */
 function ehCruzamentoSimples(vb) {
   return (vb.dims || []).length === 2 && (vb.metrics || []).length === 1;
+}
+
+/**
+ * O bloco desenha uma <DataTable> pelo dataTableBody? `tabular` sempre; `group`
+ * só fora do cruzamento simples (que vira barra empilhada). Quem anexa colunas
+ * de leitura à dimensão (extras) pergunta aqui, para não mexer no marcador dos
+ * blocos que são gráfico.
+ */
+export function drawsDataTable(vb) {
+  return vb.style === 'tabular' || (vb.style === 'group' && !ehCruzamentoSimples(vb));
 }
 
 /**
@@ -521,7 +554,9 @@ export const STYLES = [
         (r.weight ? `, ${q(r.weight)} as weight` : '') +
         `\nfrom ${src}${W}`;
       const tag =
-        `<CollaborationGraph nodes=${nodesName} edges=${edgesName} nodeId=id nodeLabel=label` +
+        // query entre chaves: no Evidence, sem elas o componente recebe o TEXTO
+        // do nome; o parser do console aceita as duas formas.
+        `<CollaborationGraph nodes={${nodesName}} edges={${edgesName}} nodeId=id nodeLabel=label` +
         (r.weight ? ' edgeWeight=weight' : '') +
         ' layout="force-directed"/>';
       return { queries: [{ name: nodesName, sql: nodes }, { name: edgesName, sql: edges }], body: tag };
@@ -597,7 +632,7 @@ export const STYLES = [
     breaks: [
       {
         quando: 'origem e destino são o MESMO conjunto e o fluxo volta — o sankey empilha o nó nos dois lados e a leitura se perde',
-        use: 'tabular',
+        use: 'graph.network',
         check: { classe: 'dado', medir: 'interseccao', de: ['dim0', 'dim1'], op: 'naoVazia' },
       },
       {
@@ -623,6 +658,36 @@ export const STYLES = [
         const fmt = m.fmt ? ` yFmt=${m.fmt}` : '';
         return `<SankeyDiagram data={${qn}} x=${dimAlias(vb.dims[0])} inner=${dimAlias(vb.dims[1])} y=${metricAlias(m)}${fmt}/>`;
       }),
+  },
+  {
+    // REDE DE RELAÇÕES: quem se liga a quem. Mesma convenção de ordem do sankey
+    // (dimensão 1 = ORIGEM, dimensão 2 = DESTINO, métrica = peso da ligação),
+    // mas sem a premissa de fluxo conservado — e com nós que aparecem dos dois
+    // lados. Os atributos do nó (rótulo, grupo, camada, valor, descrição) vêm
+    // do CATÁLOGO (`node:` na dimensão), via compileSemanticBlock → vb.dims[i].node.
+    id: 'graph.network',
+    label: 'Graph · rede de relações',
+    question: 'quem se liga a quem, e com que peso — rede de relações',
+    breaks: [
+      {
+        quando: 'as ligações são um fluxo que se conserva de etapa em etapa — o que sai de cada nó soma o que entra',
+        use: 'graph.sankey',
+        naoVerificavel: 'depende do que a ligação significa (o mesmo valor passando adiante ou só uma relação), não do dado',
+      },
+      {
+        quando: 'passa de ~60 nós de um mesmo lado (origem ou destino) — o grafo vira novelo e nenhum rótulo se lê',
+        use: 'tabular',
+        check: { classe: 'dado', medir: 'distinct', de: ['dim0', 'dim1'], op: '>', limite: 60 },
+      },
+    ],
+    fallback: 'tabular',
+    queryCount: 1,
+    requires: (vb) =>
+      need(
+        (vb.dims || []).length === 2 && (vb.metrics || []).length === 1,
+        'precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO, e 1 métrica (o peso da ligação)'
+      ),
+    compile: (ctx) => oneQuery(ctx, (vb, qn) => relationGraphBody(vb, qn)),
   },
   {
     id: 'pointmap',

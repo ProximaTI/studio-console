@@ -83,7 +83,7 @@ describe('collabgraph — bloco com 2 células SQL (spec §7.10)', () => {
     expect(block).toContain('"inst_b_name" as target_name');
     expect(block).toContain('"collab_score" as weight');
     expect(block).toContain('union');
-    expect(block).toContain('<CollaborationGraph nodes=vb_roles1_nodes edges=vb_roles1_edges nodeId=id nodeLabel=label edgeWeight=weight');
+    expect(block).toContain('<CollaborationGraph nodes={vb_roles1_nodes} edges={vb_roles1_edges} nodeId=id nodeLabel=label edgeWeight=weight');
   });
 
   it('marcador registra queries[] com os DOIS nomes (multi-query desde a v1)', () => {

@@ -61,6 +61,7 @@ const FIXTURES = {
     roles: { fromName: 'origem', fromLat: 'olat', fromLon: 'olon', toName: 'destino', toLat: 'dlat', toLon: 'dlon' },
   },
   collabgraph: { dims: [], metrics: [], roles: { source: 'origem', target: 'destino' } },
+  'graph.network': { dims: [d('origem'), d('destino')], metrics: [m('v')] },
 };
 
 const vbDe = (id) => ({

@@ -54,7 +54,8 @@ em vez de inventar nomes.
 
 - Inputs: `Dropdown` (`${inputs.x.value}` + LIKE), `TextInput` (LIKE plano), `Slider` (`>=`), `DateRange` (`between '${inputs.x.start}' and '${inputs.x.end}'`).
 - Interpolação em texto: `{query[0].coluna}`, `{params.x}`; páginas dinâmicas: `pages/[param].md`.
-- Outros componentes: LineChart, ConnectionMap, CollaborationGraph (2 queries nodes/edges), Repeat (nested), Tabs/Grid/Card/Note/LinkButton/BubbleChart.
+- Outros componentes: LineChart, ConnectionMap, Repeat (nested), Tabs/Grid/Card/Note/LinkButton/BubbleChart.
+- **Grafos**: `RelationGraph` é o motor único (`shared/relationGraph.js`, ECharts, nos 3 ambientes e no porte Svelte em `evidence-components/`, compilado com o Svelte 4 do Evidence, montado por `tests/evidencePorts.test.js` e conferido num Evidence 40.1.8 real; `ConnectionMap`, `Treemap`, `RangeChart` e `Repeat` também têm porte lá, e a conta do `Repeat` — partição, escala comum, aviso de corte — é `repeatPlan` em `shared/smallMultiples.js`): layouts determinísticos `layers` (colunas da esquerda para a direita — padrão quando algum nó tem camada), `force` (padrão sem camada), `circle`, `concentric`, `grid`; clique isola as relações do nó e abre painel com valor, descrição e vizinhos. `CollaborationGraph` (nodes/edges, focusNodeId, linkBase…) é só um adaptador de props desse motor — sem Cytoscape. Query em prop de componente vai SEMPRE entre chaves (`nodes={rede_nodes}`): o console aceita sem, mas o Evidence passaria o texto do nome. Em relatório, use o estilo **`graph.network`** (2 dimensões ORIGEM · DESTINO + 1 métrica de peso) sobre um catálogo cujas dimensões declaram `node: {label, group, layer, value, detail}`; o SQL livre que monta as ligações vai numa view de `sources/` (referência no repo: `projects/exemplo/sources/jornada_servicos.sql` + `semantic/jornada.yaml` + `reports/jornada_cliente.md` → `pages/jornada.md`; caso real: `projects/portal-periodicos/sources/70_relacoes_2026.sql` + `semantic/relacoes.yaml` + `reports/relacoes.md`). Ligação que é fluxo conservado (o que sai soma o que entra) é `graph.sankey`, não grafo.
 - `AreaMap` (coroplético BR, `areaCol` + `value` + `geoId=sigla`) aceita, além do Evidence: `colorPalette={['#eee','#236aa4']}` (degradê; 3+ cores controlam os tons intermediários) e `showLabels=true`, que imprime o valor formatado pt-BR dentro da área — áreas pequenas (DF) recebem o rótulo fora, com linha-guia. Prefira métrica de rótulo CURTO (contagem) com `showLabels`: valores em moeda colidem entre UFs vizinhas.
 - O linter de compatibilidade valida no editor (badge "Evidence ✓"); regra `live-scan`: **ATTACH/postgres_scan etc. são PROIBIDOS em página** (erro nos dois publishes) — banco externo entra por view materializada/mount.
 
@@ -62,7 +63,7 @@ em vez de inventar nomes.
 
 Bloco reeditável entre `<!-- viewblock v1 {json} -->` … `<!-- /viewblock -->`. O JSON tem forma canônica (1 linha, `>` escapado `>`, segmentos separados por linha em branco) — gerar SEMPRE pelos compiladores de `shared/`:
 
-- Cru: `compileViewblock(vb, ctx)` de `shared/viewStyles.js` (14 estilos: tabular, graph.bar/line/bubble/**range**/**bump**/**histogram**, group, freeform, pivot, connectionmap, collabgraph, areamap, nested). Os estilos propagam `label` e `fmt` da métrica para o componente — `tabular`/`group` em `<Column>`, `freeform` em `<BigValue>`; métrica sem `fmt` sai sem o atributo.
+- Cru: `compileViewblock(vb, ctx)` de `shared/viewStyles.js` (18 estilos: tabular, graph.bar/line/bubble/**range**/**bump**/**histogram**/**treemap**/**sankey**/**network**, group, freeform, pivot, connectionmap, collabgraph, areamap, **pointmap**, nested; pie/donut/radar/polar ficam de fora por decisão, com o motivo, em `NAO_PORTADOS`). Os estilos propagam `label` e `fmt` da métrica para o componente — `tabular`/`group` em `<Column>`, `freeform` em `<BigValue>`; métrica sem `fmt` sai sem o atributo.
 - Cada estilo declara, além de `requires`/`compile`: `question` (a pergunta que ele responde),
   `breaks` (`{quando, use}` — o que INVALIDA o estilo mesmo com o contrato atendido), `fallback`
   e `planHint`. O menu do prompt do planejador é **GERADO** daí por `styleMenuLines()` —
@@ -87,7 +88,7 @@ const sql = compileCatalogSql({ catalog, hash: 'dev', metrics: ['faturamento'], 
 
 ## Fonte semântica (preferir quando o modelo existe)
 
-`semantic/<m>.yaml`: `fact`, `dimensions` (column/columns+key/bins/map, hierarchy temporal, pii), `metrics` (agg fechado sum/avg/min/max/count/count_distinct **+ dispersão: median/p25/p75/p90/stddev**; `filters` embutidos; `derived` com aritmética + `total(m[, scope: all])` + `lag/acum/movel` **+ `posicao(m, nível)` e `variacao_posicao(m, nível)`**; `semi_additive`), `joins` (declarados, com `cardinality`), `hierarchies` (drill ⤵/⤴ entre dims), `policies` (expose: internal), `description`/`synonyms` (grounding do agente). O SQL sai do compilador com header `-- semantic: <m>@<hash>` — **SQL nunca é escrito à mão nem vem de IA para bloco semântico**. Publish público recusa dims internas/pii (erro, use visibility internal).
+`semantic/<m>.yaml`: `fact`, `dimensions` (column/columns+key/bins/map, hierarchy temporal, pii; em `columns`+`key` a tabela mostra a chave e, ao lado, as demais colunas — `titles: {col: "Título"}` dá o cabeçalho e `hidden: [col]` esconde id técnico; `node: {label, group, layer, value, detail}` diz quais colunas da dimensão descrevem o nó no `graph.network`), `metrics` (agg fechado sum/avg/min/max/count/count_distinct **+ dispersão: median/p25/p75/p90/stddev**; `filters` embutidos; `derived` com aritmética + `total(m[, scope: all])` + `lag/acum/movel` **+ `posicao(m, nível)` e `variacao_posicao(m, nível)`**; `semi_additive`), `joins` (declarados, com `cardinality`), `hierarchies` (drill ⤵/⤴ entre dims), `policies` (expose: internal), `description`/`synonyms` (grounding do agente). O SQL sai do compilador com header `-- semantic: <m>@<hash>` — **SQL nunca é escrito à mão nem vem de IA para bloco semântico**. Publish público recusa dims internas/pii (erro, use visibility internal).
 
 ## Três formas que o produto aprendeu nesta frente
 
@@ -167,6 +168,34 @@ ordenada. Duas consequências ao montar:
   de gráfico para tabela sem avisar. Ponha a conferência num bloco `tabular` ao lado.
 - a 2ª dimensão são as séries, então mantenha-a curta (~8 categorias). Acima disso a pilha
   vira faixa ilegível e a tabela informa mais.
+
+## Premissas de leitura que o registro não carrega
+
+`breaks` já traz os limiares e as saídas (varredura do data-to-viz, `SPEC_escolha_de_grafico.md`
+§4) e `NAO_PORTADOS` traz as recusas de princípio — não repita nada disso aqui nem no pedido.
+O que segue é o que nenhum dos dois alcança: premissa que só se verifica olhando o RESULTADO,
+ou de estilo que o planejador não usa. Vale ao montar à mão, ao revisar o plano do agente e ao
+escrever `warnings`. Os `breaks` com número ou natureza já são VERIFICADOS: o build devolve
+`avisos` (a tela do relatório lista) e `npm run audit:breaks` varre o acervo inteiro, wizard e
+páginas à mão inclusive — aviso não bloqueia, mas leia antes de publicar.
+
+- **`graph.range` esconde o n.** p25·mediana·p75 de um grupo de 20 observações e de outro de
+  500 têm a mesma cara. Se os tamanhos diferem muito, ponha a contagem num `tabular` ao lado,
+  ou diga em `warnings` qual grupo é pequeno demais para a faixa significar algo.
+- **`graph.histogram`: o nº de faixas muda a conclusão**, não só a estética. Antes de fixar
+  `bins`, rode com dois valores distantes (~12 e ~48); se a forma muda — uma corcova vira duas,
+  um pico some — a manchete não pode se apoiar nela. Picos em intervalos regulares (pente)
+  costumam ser arredondamento ou digitação na fonte: é achado sobre o DADO, vai para
+  `warnings`, não para o título.
+- **`areamap` normalizado ainda pesa pela área.** A contagem absoluta já está em `breaks`; o
+  que sobra é perceptivo: AM e PA dominam o olho mesmo colorindo taxa, e DF quase some. O mapa
+  responde *onde*; se o título afirma *quem* (ranking entre UFs), o bloco é `graph.bar`.
+- **`graph.bubble` com muitos pontos se sobrepõe**, e o registro não tem densidade 2D para onde
+  fugir. Com centenas de rótulos, estreite o recorte com `filters` ou troque a pergunta.
+- **`collabgraph` e `connectionmap` estão fora de `PLANNABLE`**, então nenhum `breaks` os
+  protege — a disciplina é de quem monta. Rede só funciona com agrupamento visível; muitas
+  arestas sem padrão viram *hairball*, e espessura variável polui mais do que informa. Nos dois,
+  corte as conexões fracas no SQL antes de desenhar.
 
 ## Nível obrigatório onde o valor é COMPARADO
 

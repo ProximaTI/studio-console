@@ -18,6 +18,7 @@ import AreaMap from './components/AreaMap';
 import PointMap from './components/PointMap';
 import Treemap from './components/Treemap';
 import SankeyDiagram from './components/SankeyDiagram';
+import RelationGraph from './components/RelationGraph';
 import TextInput from './components/TextInput';
 import Slider from './components/Slider';
 import DateRange from './components/DateRange';
@@ -51,6 +52,7 @@ const COMPONENTS: Record<string, any> = {
   PointMap,
   Treemap,
   SankeyDiagram,
+  RelationGraph,
   TextInput,
   Slider,
   DateRange,

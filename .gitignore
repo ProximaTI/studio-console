@@ -35,6 +35,11 @@
 #    que outro relatório/equipe consome sem precisar rodar este código.
 !/design-system/
 
+#    Portes Svelte dos componentes custom para deploy Evidence.dev. Versionam
+#    junto com o motor que importam (shared/relationGraph.js) e são compilados
+#    e montados por tests/evidencePorts.test.js com o Svelte 4 do Evidence.
+!/evidence-components/
+
 #    A skill do Claude Code que ensina o dialeto e os compiladores. Só ela sai
 #    de .claude/ — o resto (launch.json, estado local) fica de fora.
 !/.claude/

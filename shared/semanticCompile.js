@@ -138,6 +138,47 @@ export function dimExprOf(catalog, sel, factColumns) {
   return dimSelect(catalog, sel, factColumns).cols[0].expr;
 }
 
+/**
+ * Colunas DESCRITIVAS de uma dimensão `columns` + `key` — as que não são a
+ * chave, na ordem declarada, com o título de `titles` quando houver. O SQL já
+ * as seleciona (dimSelect); sem isto a DataTable listava só a chave e o nome
+ * ("8442" sem "Transferência de renda…") sumia da tabela. `hidden` tira da
+ * tabela colunas técnicas (um id ao lado do nome) sem tirá-las da dimensão.
+ * Nível, bins e map produzem uma coluna só: nada a acrescentar.
+ */
+export function dimExtraCols(catalog, sel) {
+  if (sel.level) return [];
+  const d = dimOf(catalog, sel.dim);
+  if (d.bins || d.map || !Array.isArray(d.columns)) return [];
+  const ocultas = new Set(d.hidden || []);
+  return d.columns
+    .filter((c) => c !== d.key && !ocultas.has(c))
+    .map((c) => {
+      const alias = String(c).split('.').pop();
+      const title = (d.titles || {})[c];
+      return title ? { column: alias, title } : { column: alias };
+    });
+}
+
+/**
+ * Atributos de NÓ de uma dimensão para o graph.network — rótulo, grupo, camada,
+ * valor e descrição — como ALIASES do SQL compilado. Declarados em `node:`;
+ * sem `label`, o rótulo é a 1ª coluna além da chave (o nome ao lado do código).
+ * Nível, bins, map e coluna única não têm o que acrescentar (null).
+ */
+export function dimNodeMeta(catalog, sel) {
+  if (sel.level) return null;
+  const d = dimOf(catalog, sel.dim);
+  if (d.bins || d.map || !Array.isArray(d.columns)) return null;
+  const alias = (c) => String(c).split('.').pop();
+  const node = d.node || {};
+  const out = {};
+  const label = node.label || d.columns.find((c) => c !== d.key);
+  if (label) out.label = alias(label);
+  for (const k of ['group', 'layer', 'value', 'detail']) if (node[k]) out[k] = alias(node[k]);
+  return Object.keys(out).length ? out : null;
+}
+
 /** Alias "principal" da dimensão (p/ x= dos estilos): nível > key > coluna única. */
 export function dimAliasOf(catalog, sel) {
   if (sel.level) return sel.level;

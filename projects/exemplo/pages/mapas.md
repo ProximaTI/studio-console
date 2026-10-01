@@ -39,4 +39,4 @@ select ies_a as source_id, ies_b as target_id, ies_b as target_name, projetos as
 from colab_ies_br
 ```
 
-<CollaborationGraph nodes=rede_nodes edges=rede_edges nodeId=id nodeLabel=label edgeWeight=weight layout="force-directed"/>
+<CollaborationGraph nodes={rede_nodes} edges={rede_edges} nodeId=id nodeLabel=label edgeWeight=weight layout="force-directed"/>
