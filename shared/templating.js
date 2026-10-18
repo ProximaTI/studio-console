@@ -64,7 +64,7 @@ export function renderInline(text, dataMap, params, inputs) {
   const scope = {
     ...(dataMap || {}),
     params: params || {},
-    inputs: inputs || {},
+    inputs: inputsScope(inputs),
     $page: { params: params || {} },
   };
   return String(text)
@@ -74,6 +74,21 @@ export function renderInline(text, dataMap, params, inputs) {
       return pre + out;
     })
     .replace(/\\\{/g, '{');
+}
+
+// O editor guarda o input como { value }; os runtimes publicados (📦/☁), como o
+// valor puro. No SQL, inputValue já aceita os dois — na PROSA a expressão lia o
+// objeto cru, e {inputs.pais.value} (sintaxe Evidence) saía vazio no publicado
+// ("**** tem 214 países parceiros"). O escalar (e a lista do multiple) ganha
+// .value e continua imprimindo o próprio valor em {inputs.x}.
+function inputsScope(inputs) {
+  const out = {};
+  for (const [n, raw] of Object.entries(inputs || {})) {
+    if (Array.isArray(raw)) out[n] = Object.assign([...raw], { value: raw });
+    else if (raw !== null && typeof raw === 'object') out[n] = raw; // { value } do editor, { start, end } do DateRange
+    else out[n] = { value: raw, toString: () => String(raw ?? '') };
+  }
+  return out;
 }
 
 /** Nomes de inputs usados via ${inputs.X}, ${inputs.X.value} ou ${inputs.X.start|end}. */

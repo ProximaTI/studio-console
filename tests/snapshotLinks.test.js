@@ -75,5 +75,14 @@ select forma_pagamento, count(*) as n from comissoes where forma_pagamento = '\$
     expect(P.staticData.fat.map((r) => r.unidade).sort()).toEqual(['Batel', 'Savassi']);
     expect(P.paramPages).toMatchObject({ unidade: 'unidade', prof: 'prof' });
     expect(P.pagePackages.prof).toBe('prof-index');
+    // sem frontmatter, a aba segue o nome do arquivo
+    expect(html).toContain('<title>teste — Studio Console</title>');
+  });
+
+  // Um painel entregue sozinho não deve chegar como "painel — Studio Console".
+  it('a aba usa o title do frontmatter, sem aspas, quando a página declara um', async () => {
+    const comTitulo = '---\ntitle: "A ciência brasileira atravessa a fronteira?"\n---\n\n# Painel\n';
+    const html = await buildPublishedHtml('exemplo', 'painel.md', comTitulo, {}, null, path.join(PROJECTS_DIR, 'exemplo', 'pages'));
+    expect(html).toContain('<title>A ciência brasileira atravessa a fronteira?</title>');
   });
 });

@@ -219,3 +219,53 @@ describe('graph.network — estilo sobre o catálogo', () => {
     expect(erros({ columns: ['origem', 'origem_grupo'], key: 'origem', node: { group: 'destino_grupo' } })).toHaveLength(1);
   });
 });
+
+// Rede DESCONEXA (capes-bi, rede das sedes: um núcleo SP/RJ/MG e ilhas
+// estaduais). Antes a repulsão jogava as ilhas para as bordas e a normalização
+// espremia o núcleo num ponto. Agora cada componente tem a própria caixa.
+describe('RelationGraph — layout de força com ilhas', () => {
+  const NUCLEO = [
+    ['USP', 'UNICAMP'], ['USP', 'UNESP'], ['USP', 'UFRJ'], ['UFRJ', 'UFF'], ['UFRJ', 'UERJ'],
+    ['UFMG', 'USP'], ['UFMG', 'UFRJ'], ['UNICAMP', 'UNESP'], ['UFRGS', 'USP'], ['UFPR', 'USP'],
+  ];
+  const ILHAS = [['UFPE', 'UFRPE'], ['UFPE', 'UPE'], ['UFC', 'UECE'], ['UFPA', 'UFRA'], ['UFAM', 'UEA']];
+  const linhas = [...NUCLEO, ...ILHAS].map(([a, b]) => ({ a, b, p: 1 }));
+  const model = relationGraphModel({ edgeRows: linhas, attrs: { source: 'a', target: 'b', edgeValue: 'p', directed: 'false' } });
+  const { pos, W, H } = relationGraphLayout(model, {});
+  const caixa = (ids) => {
+    const ps = ids.map((id) => pos.get(id));
+    return { x0: Math.min(...ps.map((p) => p.x)), x1: Math.max(...ps.map((p) => p.x)), y0: Math.min(...ps.map((p) => p.y)), y1: Math.max(...ps.map((p) => p.y)) };
+  };
+  const nucleo = [...new Set(NUCLEO.flat())];
+
+  it('o núcleo ocupa a faixa principal, não um ponto', () => {
+    const c = caixa(nucleo);
+    expect(c.x1 - c.x0).toBeGreaterThan(0.4 * W);
+    expect(c.y1 - c.y0).toBeGreaterThan(0.6 * H);
+  });
+
+  it('as ilhas ficam à direita do núcleo, sem invadir a faixa dele', () => {
+    const xn = caixa(nucleo).x1;
+    for (const id of ['UFPE', 'UFRPE', 'UPE', 'UFC', 'UECE', 'UFPA', 'UFRA', 'UFAM', 'UEA']) expect(pos.get(id).x).toBeGreaterThan(xn);
+  });
+
+  it('todo nó dentro da caixa, e o layout é determinístico', () => {
+    for (const p of pos.values()) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(W);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeLessThanOrEqual(H);
+    }
+    expect([...relationGraphLayout(model, {}).pos]).toEqual([...pos]);
+  });
+
+  it('rede conexa: as posições de antes (um componente, caixa inteira)', () => {
+    const conexa = relationGraphModel({ edgeRows: NUCLEO.map(([a, b]) => ({ a, b, p: 1 })), attrs: { source: 'a', target: 'b', edgeValue: 'p' } });
+    const c = (() => {
+      const ps = [...relationGraphLayout(conexa, {}).pos.values()];
+      return [Math.min(...ps.map((p) => p.x)), Math.max(...ps.map((p) => p.x))];
+    })();
+    expect(c[0]).toBeCloseTo(0);
+    expect(c[1]).toBeCloseTo(W);
+  });
+});

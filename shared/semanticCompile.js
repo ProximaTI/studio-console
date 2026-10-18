@@ -61,6 +61,20 @@ export function compileFilterPreds(catalog, filters, factColumns) {
   return predsOfWith(catalog, factColumns, filters, null);
 }
 
+/**
+ * Predicados dos ARGUMENTOS declarados (`globalParams`), pela mesma tradução
+ * dimensão → expressão do `where` do compileCatalogSql. Exportado pelo mesmo
+ * motivo de compileFilterPreds: os estilos que montam o próprio SQL (pivot,
+ * connectionmap, collabgraph) liam `from` como se fosse COLUNA — `"pais" like
+ * …` numa dimensão cuja coluna é outra — e o bloco quebrava.
+ */
+export function compileParamPreds(catalog, params, factColumns) {
+  return (params || []).map((p) => {
+    const [dimName, level] = String(p.from).split('.');
+    return paramPredicate(p, dimSelect(catalog, { dim: dimName, level }, factColumns).cols[0].expr);
+  });
+}
+
 function predsOfWith(catalog, factColumns, flist, joinTables) {
   const conds = [];
   for (const f of flist || []) {
@@ -312,12 +326,7 @@ export function compileCatalogSql(input) {
   }
 
   // where: filtros de dimensão + argumentos declarados (predicado por tipo)
-  const where = [...predsOf(filters)];
-  for (const p of params) {
-    const [dimName, level] = String(p.from).split('.');
-    const expr = dimSelect(catalog, { dim: dimName, level }, factColumns).cols[0].expr;
-    where.push(paramPredicate(p, expr));
-  }
+  const where = [...predsOf(filters), ...compileParamPreds(catalog, params, factColumns)];
 
   // joins declarados (apenas os alcançados pelas dimensões usadas)
   const joins = joinClauses(catalog, joinTables);

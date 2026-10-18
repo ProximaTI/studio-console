@@ -82,6 +82,10 @@ export function validateReportPlan(plan, { catalog, factColumns } = {}) {
     if (!PARAM_TYPES.has(p?.type)) err(path + '.type', 'enum | text | number | date');
     const [dimName, level] = String(p?.from || '').split('.');
     checkDimRef(path + '.from', { dim: dimName, level }, 'argumento', true);
+    // `default` num enum: valor em que o seletor ABRE (sem a opção "Todos");
+    // '%' (ou omitir) mantém "Todos" como abertura.
+    if (p?.default !== undefined && !['string', 'number'].includes(typeof p.default))
+      err(path + '.default', 'valor inicial do seletor (texto) — "%" ou omitir = Todos');
   };
 
   (Array.isArray(plan.globalParams) ? plan.globalParams : []).forEach((p, i) => checkParam(`globalParams[${i}]`, p));

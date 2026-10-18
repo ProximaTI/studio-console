@@ -7,7 +7,7 @@
 //   - 'sql' : bloco ```sql nome ... ```
 //   - 'raw' : conteúdo verbatim (tags de componente, inclusive multi-linha)
 
-import { parseBlocks } from '../../../shared/parser.js';
+import { parseBlocks, parseAttrs } from '../../../shared/parser.js';
 import { collectInputNames } from '../../../shared/templating.js';
 import { parseVbMeta, isVbClose } from '../../../shared/viewblock.js';
 
@@ -83,4 +83,21 @@ export function collectInputs(cells: Cell[]): string[] {
     for (const n of collectInputNames(c.source)) set.add(n);
   }
   return [...set];
+}
+
+// Valor inicial dos filtros do notebook: o defaultValue LITERAL dos inputs da
+// página (<Dropdown name=pais defaultValue="Brasil">) — o mesmo com que 📦 e ☁
+// abrem. defaultValue={expr} (lista do multiple, por ex.) fica de fora: o filtro
+// do notebook é texto.
+export function collectInputDefaults(cells: Cell[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const c of cells) {
+    if (c.type !== 'raw') continue;
+    for (const tag of c.source.match(/<(Dropdown|TextInput)\b[^>]*>/g) || []) {
+      const lit = tag.match(/\bdefaultValue=(?:"([^"]*)"|'([^']*)'|([^\s{"'>/][^\s>/]*))/);
+      const name = parseAttrs(tag).name;
+      if (name && lit && out[name] === undefined) out[name] = (lit[1] ?? lit[2] ?? lit[3]) as string;
+    }
+  }
+  return out;
 }

@@ -10,6 +10,7 @@
 //   deixa de mostrar o nome cru da coluna),
 //   refLine={[{axis,value|from,label}]} (linhas de corte — ver refsOf).
 import { formatNumber } from './format.js';
+import { contrastRatio } from './designTokens.js';
 
 function asArray(v) {
   if (Array.isArray(v)) return v;
@@ -130,6 +131,9 @@ function axisLabelColor(dark) {
   return dark ? '#cfd3dc' : '#4b5563';
 }
 
+/** Até quantos pontos a bolha escreve o nome de cada um ao lado (ver o scatter). */
+export const BUBBLE_LABEL_MAX = 30;
+
 /** kind: 'bar' | 'line' | 'scatter'. Retorna option ECharts pronta. */
 // `yDomain` ({min, max}) fixa o eixo de valor por fora — é o que faz painéis de
 // pequenos múltiplos compartilharem escala (ver shared/smallMultiples.js).
@@ -154,6 +158,10 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
   // Histograma: as barras se encostam porque o eixo é uma escala CONTÍNUA
   // fatiada, não categorias independentes. É o que sinaliza isso ao leitor.
   const contiguous = String(a.contiguous) === 'true';
+  // Mais de 8 categorias em pé: o rótulo inclina 30°, e o da PRIMEIRA barra passa
+  // da borda esquerda do gráfico ("Estados Unidos" saía cortado) — a grade passa
+  // a conter os rótulos, como já faz com a barra deitada.
+  const inclina = !swap && !contiguous && rows.length > 8;
   const catAxis = {
     type: 'category',
     name: a.xAxisTitle || undefined,
@@ -163,7 +171,7 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
     // nome neles. A folga grande vale só nesse caso.
     nameGap: a.xAxisTitle ? (swap ? 96 : 30) : undefined,
     data: rows.map((r) => r[x]),
-    axisLabel: { color: txt, rotate: !swap && !contiguous && rows.length > 8 ? 30 : 0 },
+    axisLabel: { color: txt, rotate: inclina ? 30 : 0 },
     axisTick: contiguous ? { alignWithLabel: true } : undefined,
   };
   // Eixo de POSIÇÃO (bump): 1º lugar no topo, passo inteiro, sem suavização.
@@ -188,13 +196,25 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
   };
 
   let series;
+  // Bolha rotulada: o nome sai À DIREITA do ponto, e o da bolha mais à direita
+  // precisa de margem para não ser cortado na borda do gráfico.
+  const rotulos = kind === 'scatter' && !!a.label && rows.length <= BUBBLE_LABEL_MAX;
   if (kind === 'scatter') {
     // Bubble: agrupa por a.series; size = coluna opcional (escala por raiz).
     const sizeCol = a.size;
     const sizes = sizeCol ? rows.map((r) => Number(r[sizeCol]) || 0) : [];
     const maxS = Math.max(1, ...sizes);
+    // Com poucos pontos o NOME vai ao lado da bolha: sem ele o leitor só identifica
+    // o ponto passando o mouse — e numa apresentação ninguém passa o mouse. Acima
+    // de BUBBLE_LABEL_MAX vira nuvem de texto; rótulos que colidem são escondidos.
     const mk = (rs) => ({
       type: 'scatter',
+      ...(rotulos
+        ? {
+            label: { show: true, formatter: (p) => p.name ?? '', position: 'right', fontSize: 11, color: txt },
+            labelLayout: { hideOverlap: true },
+          }
+        : {}),
       data: rs.map((r) => ({
         value: [Number(r[x]), Number(r[ys[0]])],
         name: a.label ? r[a.label] : undefined,
@@ -296,10 +316,10 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
       // Deitado, o espaço que o título do eixo pede é à ESQUERDA (junto dos
       // rótulos de categoria), não embaixo.
       left: swap ? (a.xAxisTitle ? 168 : 140) : 56,
-      right: 16,
+      right: rotulos ? 88 : 16,
       top: (a.title ? 44 : 16) + (showLegend ? 24 : 0),
       bottom: !swap && a.xAxisTitle ? 64 : 48,
-      containLabel: swap,
+      containLabel: swap || inclina,
     },
     xAxis,
     yAxis,
@@ -444,6 +464,23 @@ export function buildTreemapOption({ rows, attrs, palette, dark }) {
   const val = (r) => Number(r[a.y]);
   const positivos = rows.filter((r) => Number.isFinite(val(r)) && val(r) > 0);
 
+  // A cor de cada retângulo de 1º nível é FIXADA aqui, na ordem das linhas (a do
+  // `order` do bloco), e o texto escolhe branco ou escuro pelo contraste com ela:
+  // rótulo branco fixo sumia nos tons claros da paleta (#adcdff).
+  //
+  // Aninhado, a cor é do GRUPO e vale igual para todos os filhos dele; o que
+  // separa um filho do outro é a borda da cor da superfície. Antes os filhos
+  // variavam pelo `colorSaturation` do ECharts — que, apesar do nome, mexe na
+  // LUMINOSIDADE: todo filho saía num azul vivo fora da paleta, qualquer que
+  // fosse a cor do grupo, e o texto calculado para o grupo perdia o contraste.
+  const cores = palette && palette.length ? palette : null;
+  const superficie = dark ? '#11151c' : '#fff';
+  const pinta = (i) => {
+    if (!cores) return {};
+    const cor = cores[i % cores.length];
+    const texto = contrastRatio(cor, '#ffffff') >= contrastRatio(cor, '#1d1d20') ? '#fff' : '#1d1d20';
+    return { itemStyle: { color: cor }, label: { color: texto } };
+  };
   let data;
   if (a.inner) {
     const grupos = new Map();
@@ -452,9 +489,27 @@ export function buildTreemapOption({ rows, attrs, palette, dark }) {
       if (!grupos.has(pai)) grupos.set(pai, []);
       grupos.get(pai).push({ name: String(r[a.inner] ?? ''), value: val(r) });
     }
-    data = [...grupos].map(([name, children]) => ({ name, children }));
+    data = [...grupos].map(([name, children], i) => {
+      const p = pinta(i);
+      if (!p.itemStyle) return { name, children };
+      const cor = p.itemStyle.color;
+      // Grupo de um filho só vira retângulo simples: a faixa de título repetiria
+      // o nome e comeria a altura do único filho (o Brasil saía uma tira de 6px).
+      if (children.length === 1) {
+        const [c] = children;
+        return { ...c, name: c.name === name ? name : name + ' · ' + c.name, itemStyle: { color: cor, borderColor: cor }, label: p.label };
+      }
+      return {
+        name,
+        // borderColor do grupo = a faixa do título e a moldura: na cor do grupo,
+        // com o texto no mesmo contraste (cinza de eixo sobre azul escuro não se lia).
+        itemStyle: { color: cor, borderColor: cor },
+        upperLabel: { color: p.label.color },
+        children: children.map((c) => ({ ...c, itemStyle: { color: cor, borderColor: superficie }, label: p.label })),
+      };
+    });
   } else {
-    data = positivos.map((r) => ({ name: String(r[a.x] ?? ''), value: val(r) }));
+    data = positivos.map((r, i) => ({ name: String(r[a.x] ?? ''), value: val(r), ...pinta(i) }));
   }
 
   return {
@@ -473,13 +528,181 @@ export function buildTreemapOption({ rows, attrs, palette, dark }) {
         nodeClick: false,
         label: { show: true, formatter: (p) => `${p.name}\n${fmtVal(p.value)}`, color: '#fff', fontSize: 11 },
         upperLabel: a.inner ? { show: true, height: 20, color: txt, fontSize: 11 } : undefined,
+        // levels[0] é a RAIZ (o gap dela separa os grupos), [1] os grupos, [2] os
+        // filhos. Sem paleta, o aninhado mantém a variação antiga do ECharts.
         levels: a.inner
-          ? [
-              { itemStyle: { borderColor: dark ? '#11151c' : '#fff', borderWidth: 3, gapWidth: 3 } },
-              { colorSaturation: [0.35, 0.6], itemStyle: { borderWidth: 1, gapWidth: 1, borderColorSaturation: 0.5 } },
-            ]
-          : [{ itemStyle: { borderColor: dark ? '#11151c' : '#fff', borderWidth: 2, gapWidth: 2 } }],
+          ? cores
+            ? [
+                { itemStyle: { borderColor: superficie, borderWidth: 3, gapWidth: 3 } },
+                { itemStyle: { borderWidth: 2, gapWidth: 0 } },
+                { itemStyle: { borderWidth: 1 } },
+              ]
+            : [
+                { itemStyle: { borderColor: superficie, borderWidth: 3, gapWidth: 3 } },
+                { colorSaturation: [0.35, 0.6], itemStyle: { borderWidth: 1, gapWidth: 1, borderColorSaturation: 0.5 } },
+              ]
+          : [{ itemStyle: { borderColor: superficie, borderWidth: 2, gapWidth: 2 } }],
         data,
+      },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// HEATMAP — onde a intensidade se concentra numa matriz linhas × colunas.
+//
+// attrs: x (coluna), y (linha), value (a cor), valueFmt?, refLine? e xSort?.
+// A escala vem da `reference` do bloco, sem chave nova:
+//   - um VALOR é o centro de uma escala divergente (branco no centro, azul
+//     abaixo, vermelho acima) — o 1 de um quociente locacional (LQ);
+//   - um PAR é o domínio da cor: fora dele a cor satura (o "saturado em 3").
+// Sem referência, a escala é sequencial: do branco ao 1º tom da paleta.
+// xSort=diagonal põe cada coluna na linha em que ela atinge o máximo: com as
+// linhas agrupadas, os blocos de cor se alinham numa diagonal legível.
+export const HEATMAP_DIVERGENTE = ['#2166AC', '#FFFFFF', '#B2182B'];
+
+const hexRgb = (h) => {
+  const s = String(h).replace('#', '');
+  const t = s.length === 3 ? s.split('').map((c) => c + c).join('') : s.slice(0, 6);
+  return [0, 2, 4].map((i) => parseInt(t.slice(i, i + 2), 16));
+};
+const rgbHex = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+/** Cor do valor v numa escala linear por trechos: stops [[valor, cor], …] crescentes. */
+export function corNaEscala(v, stops) {
+  if (v <= stops[0][0]) return stops[0][1];
+  for (let i = 1; i < stops.length; i++) {
+    const [v1, c1] = stops[i];
+    if (v <= v1) {
+      const [v0, c0] = stops[i - 1];
+      const t = v1 === v0 ? 1 : (v - v0) / (v1 - v0);
+      const a = hexRgb(c0);
+      const b = hexRgb(c1);
+      return rgbHex(a.map((x, k) => x + (b[k] - x) * t));
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+/** Ordem das linhas e colunas (a das linhas é a dos dados). */
+function heatmapEixos(rows, a) {
+  const ys = [...new Set(rows.map((r) => String(r[a.y] ?? '')))];
+  let xs = [...new Set(rows.map((r) => String(r[a.x] ?? '')))];
+  if (String(a.xSort) === 'diagonal') {
+    const yi = new Map(ys.map((y, i) => [y, i]));
+    const pico = new Map(); // coluna -> [linha do máximo, máximo]
+    for (const r of rows) {
+      const v = Number(r[a.value]);
+      if (!Number.isFinite(v)) continue;
+      const x = String(r[a.x] ?? '');
+      const p = pico.get(x);
+      if (!p || v > p[1]) pico.set(x, [yi.get(String(r[a.y] ?? '')), v]);
+    }
+    const pos = new Map(xs.map((x, i) => [x, i]));
+    xs = [...xs].sort((p, q) => {
+      const a1 = pico.get(p) || [Infinity, 0];
+      const b1 = pico.get(q) || [Infinity, 0];
+      return a1[0] - b1[0] || b1[1] - a1[1] || pos.get(p) - pos.get(q);
+    });
+  }
+  return { xs, ys };
+}
+
+/** Altura que acomoda as linhas, os rótulos deitados das colunas e a legenda. */
+export function heatmapHeight(rows, attrs) {
+  const a = attrs || {};
+  if (a.height) return Number(a.height);
+  const { xs, ys } = heatmapEixos(rows || [], a);
+  const celula = ys.length > 40 ? 12 : 18;
+  const rotulo = xs.length > 12 ? Math.min(220, 6.5 * Math.max(0, ...xs.map((x) => x.length))) : 30;
+  return Math.max(240, 60 + ys.length * celula + rotulo);
+}
+
+export function buildHeatmapOption({ rows, attrs, palette, dark }) {
+  const a = attrs || {};
+  rows = rows || [];
+  const txt = axisLabelColor(dark);
+  const vf = a.valueFmt ? String(a.valueFmt) : '';
+  const fmtV = (v) => (vf ? formatNumber(Number(v), vf) : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 }));
+  const { xs, ys } = heatmapEixos(rows, a);
+  const xi = new Map(xs.map((x, i) => [x, i]));
+  const yi = new Map(ys.map((y, i) => [y, i]));
+  const valores = rows.map((r) => Number(r[a.value])).filter((v) => Number.isFinite(v));
+  const refs = refsOf(a.refLine, rows);
+  const centro = refs.find((r) => !r.faixa);
+  const faixa = refs.find((r) => r.faixa);
+  const vmin = valores.length ? Math.min(...valores) : 0;
+  const vmax = valores.length ? Math.max(...valores) : 1;
+  let lo = faixa ? faixa.de : Math.min(0, vmin);
+  let hi = faixa ? faixa.ate : vmax;
+  if (centro) {
+    // o centro precisa estar DENTRO do domínio, senão um dos lados some
+    if (!(lo < centro.value)) lo = Math.min(vmin, centro.value - 1);
+    if (!(hi > centro.value)) hi = Math.max(vmax, centro.value + 1);
+  }
+  if (hi === lo) hi = lo + 1;
+  const meio = dark ? '#1f2430' : '#FFFFFF';
+  const stops = centro
+    ? [[lo, HEATMAP_DIVERGENTE[0]], [centro.value, meio], [hi, HEATMAP_DIVERGENTE[2]]]
+    : [[lo, dark ? '#1f2430' : '#FFFFFF'], [hi, (palette && palette[0]) || '#1351b4']];
+  // A legenda contínua do ECharts interpola em passos IGUAIS: amostrar a escala
+  // por trechos em 21 pontos reproduz o centro fora do meio (0 · 1 · 3).
+  const amostras = Array.from({ length: 21 }, (_, i) => corNaEscala(lo + ((hi - lo) * i) / 20, stops));
+  const clamp = (v) => Math.max(lo, Math.min(hi, v));
+  const data = rows
+    .filter((r) => Number.isFinite(Number(r[a.value])))
+    .map((r) => {
+      const v = Number(r[a.value]);
+      // a COR satura no domínio; o número do tooltip é o verdadeiro
+      return { value: [xi.get(String(r[a.x] ?? '')), yi.get(String(r[a.y] ?? '')), clamp(v)], real: v };
+    });
+  const muitasCol = xs.length > 12;
+  const comRotuloNaCelula = xs.length * ys.length <= 150;
+  return {
+    backgroundColor: 'transparent',
+    title: a.title ? { text: a.title, textStyle: { fontSize: 14, fontWeight: 600, color: dark ? '#e5e7eb' : '#1d1d20' } } : undefined,
+    tooltip: {
+      formatter: (p) => `${ys[p.value[1]]} · ${xs[p.value[0]]}<br/><b>${fmtV(p.data.real)}</b>`,
+    },
+    grid: { left: 8, right: 16, top: a.title ? 64 : 40, bottom: 8, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: xs,
+      position: 'bottom',
+      splitArea: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: txt, interval: 0, rotate: muitasCol ? 90 : xs.length > 6 ? 30 : 0, fontSize: muitasCol ? 10 : 11 },
+    },
+    yAxis: {
+      type: 'category',
+      data: ys,
+      inverse: true, // 1ª linha dos dados no TOPO, como numa tabela
+      axisTick: { show: false },
+      axisLabel: { color: txt, interval: 0, fontSize: ys.length > 40 ? 9 : 11 },
+    },
+    visualMap: {
+      type: 'continuous',
+      min: lo,
+      max: hi,
+      calculable: false,
+      orient: 'horizontal',
+      left: 'center',
+      top: a.title ? 30 : 4,
+      itemHeight: 220,
+      itemWidth: 10,
+      text: [fmtV(hi) + (vmax > hi ? '+' : ''), fmtV(lo)],
+      textStyle: { color: txt, fontSize: 11 },
+      inRange: { color: amostras },
+    },
+    graphic: centro
+      ? [{ type: 'text', right: 16, top: a.title ? 32 : 6, style: { text: `branco = ${centro.label || fmtV(centro.value)} (${fmtV(centro.value)})`, fill: txt, fontSize: 11 } }]
+      : undefined,
+    series: [
+      {
+        type: 'heatmap',
+        data,
+        label: comRotuloNaCelula ? { show: true, fontSize: 10, formatter: (p) => fmtV(p.data.real) } : { show: false },
+        itemStyle: { borderColor: dark ? '#11151c' : '#FFFFFF', borderWidth: xs.length * ys.length > 1500 ? 0.5 : 1 },
+        emphasis: { itemStyle: { borderColor: txt, borderWidth: 1 } },
       },
     ],
   };

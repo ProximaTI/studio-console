@@ -3,7 +3,7 @@
 // Trocar um filtro no navegador apenas seleciona outro snapshot — sem servidor.
 // O render dos componentes é o MESMO do app dinâmico (StudioRuntime.createPublishRenderer).
 import { runQuery } from '../db.js';
-import { parseBlocks } from '../../shared/parser.js';
+import { parseBlocks, parseFrontmatter } from '../../shared/parser.js';
 import { applyTemplates, collectInputNames, initialDropdownValue } from '../../shared/templating.js';
 import { resolveQueries, itemsFromBlocks, walkDropdowns, cartesian, comboKey, listPages, collectParamPages } from './queries.js';
 import { pagePackages } from '../../shared/pageRoutes.js';
@@ -111,8 +111,15 @@ export async function buildPublishedHtml(projectName, fileName, mdSource, settin
     }
   }
 
+  // Aba do navegador: o `title` do frontmatter, quando a página declara um — é o
+  // nome que o autor deu ao artefato (um painel entregue sozinho não deve chegar
+  // como "painel — Studio Console"). Sem frontmatter, o nome do arquivo, como antes.
+  const fmTitle = String(parseFrontmatter(mdSource).meta?.title || '')
+    .trim()
+    .replace(/^(["'])(.*)\1$/, '$2');
   const payload = {
     title: fileName.replace(/\.md$/, ''),
+    docTitle: fmTitle || null,
     project: projectName,
     items,
     staticData,
@@ -155,7 +162,7 @@ function renderHtml(payload, echartsSrc, markdownitSrc, runtimeSrc) {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>${escapeHtml(payload.title)} — Studio Console</title>
+<title>${escapeHtml(payload.docTitle || payload.title + ' — Studio Console')}</title>
 <style>${publishCss(payload.theme)}</style>
 </head>
 <body>

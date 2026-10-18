@@ -262,6 +262,68 @@ function forceLayout(model, W, H) {
   return pos;
 }
 
+/** Componentes conexos, do maior para o menor (empate: ordem dos nós do modelo). */
+export function componentsOf(model) {
+  const adj = new Map(model.nodes.map((nd) => [nd.id, []]));
+  for (const e of model.edges) {
+    if (adj.has(e.source) && adj.has(e.target)) {
+      adj.get(e.source).push(e.target);
+      adj.get(e.target).push(e.source);
+    }
+  }
+  const seen = new Set();
+  const comps = [];
+  for (const nd of model.nodes) {
+    if (seen.has(nd.id)) continue;
+    const c = [];
+    const pilha = [nd.id];
+    seen.add(nd.id);
+    while (pilha.length) {
+      const u = pilha.pop();
+      c.push(u);
+      for (const v of adj.get(u))
+        if (!seen.has(v)) {
+          seen.add(v);
+          pilha.push(v);
+        }
+    }
+    comps.push(c);
+  }
+  return comps.sort((p, q) => q.length - p.length); // sort estável: empate mantém a ordem
+}
+
+// Grafo DESCONEXO (ilhas regionais, pares soltos): no Fruchterman–Reingold a
+// repulsão empurra as ilhas para longe, a gravidade não as segura e a
+// normalização final espreme o componente principal num ponto — na rede das
+// sedes do capes-bi o núcleo SP/RJ/MG virou um bolo de rótulos sobrepostos.
+// Aqui cada componente tem o próprio layout: o maior numa faixa à esquerda
+// (60%–85% da largura, pela fração de nós), as ilhas em grade na coluna da
+// direita, do maior para o menor. Grafo CONEXO: um componente só, caixa
+// inteira — as mesmas posições de antes.
+function forceLayoutPacked(model, W, H) {
+  const comps = componentsOf(model);
+  if (comps.length <= 1) return forceLayout(model, W, H);
+  const sub = (ids) => {
+    const s = new Set(ids);
+    return { ...model, nodes: model.nodes.filter((nd) => s.has(nd.id)), edges: model.edges.filter((e) => s.has(e.source) && s.has(e.target)) };
+  };
+  const pos = new Map();
+  const PAD = 24;
+  const encaixa = (ids, x0, y0, w, h) => {
+    const p = forceLayout(sub(ids), Math.max(1, w - 2 * PAD), Math.max(1, h - 2 * PAD));
+    for (const [id, c] of p) pos.set(id, { x: x0 + PAD + c.x, y: y0 + PAD + c.y });
+  };
+  const [principal, ...ilhas] = comps;
+  const Wp = W * Math.min(0.85, Math.max(0.6, principal.length / model.nodes.length));
+  encaixa(principal, 0, 0, Wp, H);
+  const cols = ilhas.length > 4 ? 2 : 1;
+  const linhas = Math.ceil(ilhas.length / cols);
+  const cw = (W - Wp) / cols;
+  const ch = H / linhas;
+  ilhas.forEach((ids, i) => encaixa(ids, Wp + (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch));
+  return pos;
+}
+
 /**
  * Posições {id → {x, y}} numa caixa virtual W×H (o ECharts encaixa na área
  * real). Calcule UMA vez por modelo: a seleção não move ninguém.
@@ -274,7 +336,7 @@ export function relationGraphLayout(model, attrs) {
   const ns = model.nodes;
   const pos = new Map();
   if (!ns.length) return { layout, pos, W, H };
-  if (layout === 'force') return { layout, pos: forceLayout(model, W, H), W, H };
+  if (layout === 'force') return { layout, pos: forceLayoutPacked(model, W, H), W, H };
   if (layout === 'layers') {
     const layers = [...new Set(ns.map((n) => n.layer))].sort((p, q) => p - q);
     layers.forEach((l, li) => {

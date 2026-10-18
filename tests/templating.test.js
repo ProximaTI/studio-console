@@ -52,6 +52,15 @@ describe('renderInline (interpolação {expr})', () => {
     expect(renderInline('{params.uf} / {inputs.f.value}', {}, { uf: 'SP' }, { f: { value: 'Pix' } })).toBe('SP / Pix');
   });
 
+  // Os runtimes publicados (📦/☁) guardam o input como valor PURO; o editor, como
+  // { value }. A prosa tem de ler os dois — no ☁ a manchete saía "**** tem 214…".
+  it('{inputs.x.value} e {inputs.x} leem o input guardado como valor puro', () => {
+    expect(renderInline('{inputs.pais.value} / {inputs.pais}', {}, {}, { pais: 'Brasil' })).toBe('Brasil / Brasil');
+    expect(renderInline('{inputs.ano.value}', {}, {}, { ano: 2025 })).toBe('2025');
+    expect(renderInline('{inputs.ufs.value.length} {inputs.ufs.join("+")}', {}, {}, { ufs: ['SP', 'RJ'] })).toBe('2 SP+RJ');
+    expect(renderInline('{inputs.d.start}', {}, {}, { d: { start: '2024-01-01', end: '2024-12-31' } })).toBe('2024-01-01');
+  });
+
   it('expressão inválida vira ⟨?⟩ sem quebrar', () => {
     expect(renderInline('x {naoExiste[0].y} z', {}, {})).toBe('x ⟨?⟩ z');
   });

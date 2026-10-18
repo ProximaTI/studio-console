@@ -11,6 +11,7 @@ import { PROJECTS_DIR, ROOT } from './db.js';
 import { readSettings } from './settings.js';
 import { readConnections } from './connections.js';
 import { resolveTheme, validateTheme } from '../shared/designTokens.js';
+import { validateProjectClassification } from '../shared/classification.js';
 
 const CONFIG_FILE = 'project.yaml';
 const SECRETS_FILE = '.secrets.json';
@@ -94,6 +95,8 @@ export function validateProjectConfig(yamlText) {
     if (!mt?.base_url) errors.push({ path: `mounts.${name}.base_url`, message: 'obrigatório (http(s)://, s3:// ou caminho de rede)' });
   }
   errors.push(...validatePublish(cfg.publish));
+  // Classificação LGPD das fontes (lida pelo gatellm via /api/classification).
+  errors.push(...validateProjectClassification(cfg.classification));
   // Design system por projeto: conjunto FECHADO de tokens de marca (shared/designTokens.js).
   errors.push(...validateTheme(cfg.theme));
   return { errors, config: cfg };

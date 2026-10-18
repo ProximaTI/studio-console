@@ -8,6 +8,7 @@ import aiRouter from './routes/ai.js';
 import agentRouter from './routes/agent.js';
 import reportsRouter from './routes/reports.js';
 import connectionsRouter from './routes/connections.js';
+import classificationRouter, { projectClassificationHandler } from './routes/classification.js';
 import { hostGuard, requireToken } from './auth.js';
 
 export const PROJECT_NAME = /^[A-Za-z0-9_-]+$/;
@@ -33,7 +34,9 @@ export function createApp({ token, allowedHosts } = {}) {
   app.use('/api/query', queryRouter);
   app.use('/api/projects/:project/agent', agentRouter); // F5: planejamento de relatório
   app.use('/api/projects/:project/reports', reportsRouter); // F6: specs de relatório
+  app.get('/api/projects/:project/classification', projectClassificationHandler); // LGPD (gatellm)
   app.use('/api/projects', projectsRouter);
+  app.use('/api/classification', classificationRouter);
   app.use('/api/connections', connectionsRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/ai', aiRouter);

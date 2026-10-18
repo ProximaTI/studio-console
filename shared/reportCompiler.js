@@ -6,6 +6,7 @@ import {
   compileCatalogSql,
   compileDistributionSql,
   compileFilterPreds,
+  compileParamPreds,
   dimAliasOf,
   dimExprOf,
   dimExtraCols,
@@ -100,11 +101,16 @@ export function compileSemanticBlock({
   // Atributos de nó das duas pontas (graph.network): rótulo, grupo, camada,
   // valor, descrição — só nesse estilo, para o marcador dos demais ficar
   // byte-idêntico. Vêm do catálogo a cada compilação (a absorção não os lê).
-  if (style === 'graph.network')
+  if (style === 'graph.network') {
     vb.dims = vb.dims.map((d, i) => {
       const node = dimNodeMeta(catalog, catSel.dims[i]);
       return node ? { ...d, node } : d;
     });
+    // Ligação SEM direção (colaboração, coautoria) é declarada no catálogo —
+    // é propriedade do dado, não do gráfico. Só a ausência de direção entra no
+    // marcador: o padrão do motor é dirigido e os blocos existentes ficam iguais.
+    if (catalog.relation && catalog.relation.directed === false) vb.directed = false;
+  }
   // A bifurcação do produto vive AQUI, no funil, e em nenhum outro lugar: um
   // histograma conta observações por faixa, o que precisa das linhas do fato
   // antes do group by — não dá para embrulhar a base agregada. O registro de
@@ -146,10 +152,19 @@ export function compileSemanticBlock({
     const expr = dimExprOf(catalog, { dim: dimName, level }, cols);
     return `select distinct cast(${expr} as varchar) as value\nfrom "${String(catalog.fact).replace(/"/g, '')}"\nwhere ${expr} is not null\norder by 1`;
   };
-  // `filterPreds`: os estilos que montam o próprio SQL (pivot, connectionmap,
-  // collabgraph) não embrulham o baseSql e por isso não herdam o `where` dos
-  // filtros — recebem os predicados já traduzidos pelo catálogo.
-  return compileViewblock(vb, { vb, source: src, baseSql, optsSqlFor, filterPreds: compileFilterPreds(catalog, filters, cols) });
+  // `filterPreds`/`paramPreds`: os estilos que montam o próprio SQL (pivot,
+  // connectionmap, collabgraph) não embrulham o baseSql e por isso não herdam o
+  // `where` — recebem os predicados já traduzidos pelo catálogo. Os argumentos
+  // incluem os silenciosos (quietParams): o 2º bloco de uma página com seletor
+  // também tem de obedecer a ele.
+  return compileViewblock(vb, {
+    vb,
+    source: src,
+    baseSql,
+    optsSqlFor,
+    filterPreds: compileFilterPreds(catalog, filters, cols),
+    paramPreds: compileParamPreds(catalog, [...params, ...quietParams], cols),
+  });
 }
 
 /** Caminho REAL gravado (D29): parametrizada normaliza p/ subpasta canônica. */

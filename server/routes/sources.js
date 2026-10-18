@@ -6,6 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { PROJECTS_DIR, registerSource, listSources, dropSource, sourceNameFromFile } from '../db.js';
 import { sourceFreshness } from '../materialize.js';
+import { sourceProfile } from '../classification.js';
 
 const router = Router({ mergeParams: true });
 
@@ -40,6 +41,18 @@ router.get('/', async (req, res) => {
     const fresh = sourceFreshness(req.params.project);
     const sources = (await listSources(req.params.project)).map((s) => ({ ...s, ...(fresh[s.name] || {}) }));
     res.json({ sources });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Perfil sem valores restritos (LGPD): o caminho para o agente entender uma fonte
+// sem ler o arquivo — e sem desviar a sessão para o modelo local no gatellm.
+router.get('/:name/profile', async (req, res) => {
+  try {
+    const profile = await sourceProfile(req.params.project, req.params.name);
+    if (!profile) return res.status(404).json({ error: 'Fonte não encontrada' });
+    res.json(profile);
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

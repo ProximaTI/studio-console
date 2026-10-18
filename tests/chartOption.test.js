@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildChartOption } from '../shared/chartOption.js';
+import { buildChartOption, BUBBLE_LABEL_MAX } from '../shared/chartOption.js';
 
 const rows = [
   { mes: 'jan', a: 10, b: 30 },
@@ -61,6 +61,18 @@ describe('buildChartOption', () => {
     expect(o.yAxis.type).toBe('category');
     expect(o.xAxis.type).toBe('value');
     expect(o.grid.containLabel).toBe(true);
+  });
+
+  // Em pé com mais de 8 categorias o rótulo inclina, e o da 1ª barra saía cortado
+  // na borda esquerda: a grade passa a conter os rótulos.
+  it('rótulo inclinado (9+ categorias em pé) cabe na grade; com poucas, nada muda', () => {
+    const muitas = Array.from({ length: 10 }, (_, i) => ({ pais: 'País ' + i, v: 10 - i }));
+    const o = buildChartOption({ kind: 'bar', rows: muitas, attrs: { x: 'pais', y: 'v' } });
+    expect(o.xAxis.axisLabel.rotate).toBe(30);
+    expect(o.grid.containLabel).toBe(true);
+    const poucas = buildChartOption({ kind: 'bar', rows: muitas.slice(0, 5), attrs: { x: 'pais', y: 'v' } });
+    expect(poucas.xAxis.axisLabel.rotate).toBe(0);
+    expect(poucas.grid.containLabel).toBe(false);
   });
 
   it('stacked100 normaliza cada categoria para somar 100', () => {
@@ -148,6 +160,23 @@ describe('bolha: fmt e rótulo de cada métrica chegam ao eixo que ela ocupa', (
     expect(tip).toContain('% internacional: 29,0%');
     expect(tip).toContain('Citações por work: 0,8');
     expect(tip).toContain('Share: 143.970');
+  });
+
+  // Numa apresentação ninguém passa o mouse: com poucos pontos o nome vai ao lado
+  // da bolha; com muitos, viraria nuvem de texto e fica só no tooltip.
+  it('poucos pontos: o nome sai ao lado da bolha, com margem à direita e sem colisão', () => {
+    expect(o.series[0].label.show).toBe(true);
+    expect(o.series[0].label.formatter({ name: 'Brasil' })).toBe('Brasil');
+    expect(o.series[0].labelLayout.hideOverlap).toBe(true);
+    expect(o.grid.right).toBeGreaterThan(16);
+  });
+
+  it('acima do limite, ou sem coluna de rótulo, a bolha não escreve nomes', () => {
+    const muitos = Array.from({ length: BUBBLE_LABEL_MAX + 1 }, (_, i) => ({ pais: 'P' + i, intl: i / 100, cit: i }));
+    expect(buildChartOption({ kind: 'scatter', rows: muitos, attrs }).series[0].label).toBeUndefined();
+    const semNome = buildChartOption({ kind: 'scatter', rows, attrs: { x: 'intl', y: 'cit' } });
+    expect(semNome.series[0].label).toBeUndefined();
+    expect(semNome.grid.right).toBe(16);
   });
 
   it('sem fmt nem título, o eixo sai como antes (valor cru, sem nome)', () => {

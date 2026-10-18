@@ -303,11 +303,15 @@ const R = StudioRuntime.createPublishRenderer({
 });
 function render(){ R.render(document.getElementById('app'), P.items); }
 
-function normRow(row, dateCols){
+function normRow(row, dateCols, decCols){
   var o={};
   for(var k in row){
     var v=row[k];
     if(typeof v==='bigint'){ v=(v>=-9007199254740991n&&v<=9007199254740991n)?Number(v):v.toString(); }
+    // DECIMAL/HUGEINT (sum() de coluna inteira) chega como BigNum do Arrow, um
+    // Uint32Array de 4 palavras: tabelas passavam por acaso (parseFloat lê a 1ª
+    // palavra), mas a prosa imprimia "1.101,0,0,0". valueOf(escala) = número.
+    if(decCols[k]!==undefined && v!=null && typeof v==='object'){ try{ v = Number(v.valueOf(decCols[k])); }catch(e){} }
     if(dateCols[k] && v!=null){ try{ v = new Date(Number(v)).toISOString().slice(0,10); }catch(e){} }
     o[k]=v;
   }
@@ -315,10 +319,10 @@ function normRow(row, dateCols){
 }
 async function runSql(sql){
   var res = await conn.query(sql);
-  // Detecta colunas DATE/TIMESTAMP pelo schema (Arrow typeId: Date=8, Timestamp=10).
-  var dateCols={};
-  try{ (res.schema.fields||[]).forEach(function(f){ var t=f.type&&f.type.typeId; if(t===8||t===10) dateCols[f.name]=true; }); }catch(e){}
-  return res.toArray().map(function(r){ return normRow(r.toJSON(), dateCols); });
+  // Detecta colunas pelo schema (Arrow typeId: Decimal=7, Date=8, Timestamp=10).
+  var dateCols={}, decCols={};
+  try{ (res.schema.fields||[]).forEach(function(f){ var t=f.type&&f.type.typeId; if(t===8||t===10) dateCols[f.name]=true; if(t===7) decCols[f.name]=f.type.scale||0; }); }catch(e){}
+  return res.toArray().map(function(r){ return normRow(r.toJSON(), dateCols, decCols); });
 }
 async function runAll(){
   for(var name in P.queries){

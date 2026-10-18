@@ -146,6 +146,18 @@ export function validateCatalog(cat, factColumns) {
   if (!cat.fact || typeof cat.fact !== 'string') err('fact', 'obrigatório — fonte registrada no projeto');
   if (cat.grain !== undefined && !Array.isArray(cat.grain)) err('grain', 'deve ser lista de colunas');
   else for (const c of cat.grain || []) checkCol('grain', c);
+  // `relation`: o que a LIGAÇÃO do fato é, para o graph.network. Hoje só a
+  // direção — `directed: false` para colaboração/coautoria (sem seta). Omitir
+  // = dirigida, o padrão do motor.
+  if (cat.relation !== undefined) {
+    const r = cat.relation;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) err('relation', 'mapa — ex.: { directed: false }');
+    else
+      for (const [k, v] of Object.entries(r)) {
+        if (k !== 'directed') err('relation.' + k, 'atributo desconhecido — use directed');
+        else if (typeof v !== 'boolean') err('relation.directed', 'true | false');
+      }
+  }
 
   const dims = cat.dimensions || {};
   if (typeof dims !== 'object' || Array.isArray(dims)) err('dimensions', 'deve ser um mapa nome → definição');

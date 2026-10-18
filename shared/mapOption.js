@@ -41,10 +41,13 @@ export function buildMapOption({ rows, attrs, palette, dark }) {
     })
     .filter((e) => e.coords.every((c) => Number.isFinite(c[0]) && Number.isFinite(c[1])));
 
+  // O ponto é a ENTIDADE (pelo nome), não a coordenada: duas instituições na
+  // mesma cidade-sede (USP e Unesp, ambas em São Paulo) eram fundidas num ponto
+  // só, com o nome da primeira e a soma das duas. Sem nome, vale a coordenada.
   const nodeMap = new Map();
   const addNode = (lon, lat, name, w) => {
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
-    const key = lon.toFixed(3) + ',' + lat.toFixed(3);
+    const key = name || lon.toFixed(3) + ',' + lat.toFixed(3);
     const cur = nodeMap.get(key);
     if (cur) cur.value[2] += w;
     else nodeMap.set(key, { name: name || key, value: [lon, lat, w] });
@@ -56,6 +59,8 @@ export function buildMapOption({ rows, attrs, palette, dark }) {
   const nodes = [...nodeMap.values()];
 
   const maxW = Math.max(1, ...edges.map((e) => e.w));
+  // peso no tooltip em pt-BR: inteiro sem casas, fracionário (CS) com uma
+  const fmtW = (v) => formatNumber(v, Number.isInteger(v) ? 'num0' : 'num1');
   const maxNode = Math.max(1, ...nodes.map((n) => n.value[2]));
   const primary = chartPaletteOf({ chartPalette: palette })[0];
   const accent = (palette && palette[3]) || '#7b61ff';
@@ -68,9 +73,9 @@ export function buildMapOption({ rows, attrs, palette, dark }) {
       formatter: (p) => {
         if (p.seriesType === 'lines') {
           const d = p.data;
-          return `${d.fromName || '?'} → ${d.toName || '?'}<br/>volume: <b>${d.w}</b>`;
+          return `${d.fromName || '?'} → ${d.toName || '?'}<br/>volume: <b>${fmtW(d.w)}</b>`;
         }
-        return `${p.name}<br/>colaborações: <b>${Math.round(p.value[2])}</b>`;
+        return `${p.name}<br/>colaborações: <b>${fmtW(p.value[2])}</b>`;
       },
     },
     geo: {

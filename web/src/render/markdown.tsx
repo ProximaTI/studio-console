@@ -17,6 +17,7 @@ import CollaborationGraph from './components/CollaborationGraph';
 import AreaMap from './components/AreaMap';
 import PointMap from './components/PointMap';
 import Treemap from './components/Treemap';
+import Heatmap from './components/Heatmap';
 import SankeyDiagram from './components/SankeyDiagram';
 import RelationGraph from './components/RelationGraph';
 import TextInput from './components/TextInput';
@@ -51,6 +52,7 @@ const COMPONENTS: Record<string, any> = {
   AreaMap,
   PointMap,
   Treemap,
+  Heatmap,
   SankeyDiagram,
   RelationGraph,
   TextInput,

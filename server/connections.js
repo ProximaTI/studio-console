@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { ROOT, PROJECTS_DIR, sqlPath } from './db.js';
+import { validateClassificationFields } from '../shared/classification.js';
 
 const CONNECTIONS_FILE = path.join(ROOT, 'connections.yaml');
 const GLOBAL_SECRETS = path.join(ROOT, '.secrets.json');
@@ -36,6 +37,8 @@ export function validateConnectionsText(yamlText) {
       errors.push({ path: name, message: 'deve ser objeto {type, host?, port?, database?, user?, path?}' });
       continue;
     }
+    // Classificação LGPD (gatellm): fonte materializada herda da conexão.
+    errors.push(...validateClassificationFields(c, name + '.'));
     const type = c.type || 'duckdb';
     if (!['duckdb', 'postgres', 'mysql', 'sqlite', 's3'].includes(type)) errors.push({ path: name + '.type', message: 'duckdb | postgres | mysql | sqlite | s3' });
     if (type === 'duckdb' && !c.path) errors.push({ path: name + '.path', message: 'obrigatório para type duckdb' });

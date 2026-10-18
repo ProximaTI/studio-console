@@ -135,6 +135,16 @@ function sourcesDirFor(project, ext) {
   return path.join(PROJECTS_DIR, project, 'sources');
 }
 
+/** Diretório de fontes de um projeto, interno ou externo (null se não houver). */
+export function projectSourcesDir(project) {
+  return sourcesDirFor(project, externalConfig()[project] || null);
+}
+
+/** Nomes dos projetos externos (server/external-projects.json). */
+export function externalProjectNames() {
+  return Object.keys(externalConfig());
+}
+
 // Esqueleto padrão de um projeto (layout Evidence): pages/ + sources/ + queries/.
 // Usado no boot (scratch), na criação e na re-criação pós-promote/delete do scratch.
 export function ensureProjectSkeleton(name, title) {

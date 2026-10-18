@@ -342,9 +342,10 @@ describe('Treemap.svelte e RangeChart.svelte montados', () => {
     await svelte.tick();
     const serie = echarts.instancias[antes].ultima().series[0];
     expect(serie.type).toBe('treemap');
+    // grupo de um filho só vira retângulo simples (motor: buildTreemapOption)
     expect(serie.data.map((d) => [d.name, (d.children || []).length]).sort()).toEqual([
       ['Norte', 2],
-      ['Sudeste', 1],
+      ['Sudeste · Corte', 0],
     ]);
   });
 

@@ -216,8 +216,12 @@ vier 401). Pelo `http://localhost:5173/api/...` o proxy do Vite injeta sozinho.
 Ex.: `curl -H "x-studio-token: $(cat server/.runtime/token)" http://127.0.0.1:3001/api/projects`.
 
 - `GET/PUT /api/projects/:p/file {path, content}` — ler/gravar página (path relativo a pages/)
-- `POST /api/query {sql, project}` — rodar SQL no schema do projeto
+- `GET /api/projects/:p/sources/:fonte/profile` — **o jeito de conhecer uma fonte**: colunas,
+  tipos, contagem, nulos e cardinalidade; amostra e mínimo/máximo SÓ das colunas `publico`
+  (as restritas vêm em `withheld`, sem nenhum valor). Use isto em vez de ler o arquivo.
+- `POST /api/query {sql, project}` — rodar SQL no schema do projeto (devolve LINHAS — ver LGPD abaixo)
 - `GET /api/projects/:p/sources | /semantic | /models` — fontes/catálogos/models
+- `GET /api/projects/:p/classification` — nível LGPD de cada fonte e coluna (e o motivo)
 - `POST /api/projects/:p/publish` (📦 snapshot HTML) e `/publish-app` (☁ Parquet+WASM), body aceita `{visibility: 'public'|'internal'}`.
   O ☁ leva só as colunas que as queries usam; a resposta traz `escopo` (colunas/linhas
   por fonte) e `avisos`. Exclusões/recorte por fonte: `publish:` no `project.yaml`.
@@ -225,6 +229,26 @@ Ex.: `curl -H "x-studio-token: $(cat server/.runtime/token)" http://127.0.0.1:30
   Nome do pacote = ROTA da página (`shared/pageRoutes.js`): `comparativo/index.md` →
   `comparativo-app` (📦 `comparativo.html`), `a/b/index.md` → `a-b-app`, `[param].md` →
   nome do diretório; índice de pasta que também tem `[param].md` → `<pasta>-index-app`.
+
+## LGPD: dado restrito desvia a sessão para o modelo local (gatellm)
+
+Quando o Claude Code roda atrás do gatellm (`ANTHROPIC_BASE_URL`), o gateway olha cada
+requisição antes de ela sair da máquina. Se a conversa passa a conter dado de fonte
+`pessoal`, `sensivel`, `estrategico`, `interno` ou não classificada, a sessão inteira é
+desviada para o LLM local até o fim — e o modelo local é bem mais fraco. Para não perder
+a sessão:
+
+- **Não leia** `projects/*/sources/*`, `data/**`, `published/**` nem CSVs soltos com
+  Read/cat/head/grep. Conheça a fonte por `/sources/:fonte/profile` e pelo catálogo semântico.
+- **Relatório é código**: a página precisa do esquema, não dos valores. Escreva o SQL a
+  partir do profile e do catálogo; deixe o editor e o publish executarem.
+- `POST /api/query` em projeto não público desvia a sessão (o resultado são linhas). Em
+  projeto `publico` (ex.: `transparencia`, origem TSE/IBGE) pode usar à vontade.
+- O nível vem de `classification:` no `project.yaml`, de `classification`/`origem_publica`
+  no `connections.yaml` e no YAML semântico, de `pii: true` e do nome da coluna. Sem nada
+  declarado, a fonte é restrita. Contrato: `gatellm/docs/CONTRATO_STUDIO_CONSOLE.md`.
+- Se a sessão foi desviada (aviso `[gatellm] Sessão desviada…`), termine o que der no
+  local ou abra uma sessão nova — a marca não sai.
 
 ## Relatório completo planejado (F5 — o caminho PREFERIDO para multipágina)
 

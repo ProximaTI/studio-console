@@ -16,7 +16,7 @@
 //   getInput(name)             valor atual de um input
 //   setInput(name, value)      async: re-executa/re-renderiza (papel do bootstrap)
 import { formatNumber, cmpCell } from './format.js';
-import { buildChartOption, buildRangeOption, buildTreemapOption, buildSankeyOption } from './chartOption.js';
+import { buildChartOption, buildRangeOption, buildTreemapOption, buildSankeyOption, buildHeatmapOption, heatmapHeight } from './chartOption.js';
 import { buildMapOption, buildAreaMapOption, buildPointMapOption } from './mapOption.js';
 import { chartPaletteOf, sequentialPaletteOf } from './designTokens.js';
 import {
@@ -366,6 +366,10 @@ export function createPublishRenderer(ctx) {
       return;
     }
 
+    if (name === 'Heatmap') {
+      chart(app, heatmapHeight(rows, a)).setOption(buildHeatmapOption({ rows, attrs: a, palette, dark }), true);
+      return;
+    }
     if (name === 'Treemap' || name === 'SankeyDiagram') {
       const build = name === 'Treemap' ? buildTreemapOption : buildSankeyOption;
       chart(app, a.height ? Number(a.height) : 420).setOption(build({ rows, attrs: a, palette, dark }), true);

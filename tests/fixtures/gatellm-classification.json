@@ -1,0 +1,44 @@
+{
+  "contract": 1,
+  "generated_at": "2026-10-03T12:00:00.000Z",
+  "hash": "fixture01",
+  "root": "C:/studio",
+  "projects": {
+    "exemplo": { "level": "pessoal", "basis": "derivado", "origem_publica": null, "reasons": ["comissoes.cliente: pii (semantic comissoes)"] },
+    "transparencia": { "level": "publico", "basis": "origem_publica", "origem_publica": ["ibge", "tse"], "reasons": ["todas as fontes com origem pública"] },
+    "abertos": { "level": "publico", "basis": "declarado", "origem_publica": null, "reasons": ["project.yaml: classification.level publico"] },
+    "fantasma": { "level": "publico", "basis": "origem_publica", "origem_publica": ["inexistente"], "reasons": ["origem declarada"] },
+    "scratch": { "level": "nao_classificado", "basis": "padrao", "origem_publica": null, "reasons": ["nada declarado"] }
+  },
+  "files": {
+    "projects/exemplo/sources/comissoes.csv": {
+      "project": "exemplo", "source": "comissoes", "level": "pessoal", "basis": "derivado", "origem_publica": null,
+      "reasons": ["coluna cliente: pii (semantic comissoes)"]
+    },
+    "projects/transparencia/sources/eleitos.parquet": {
+      "project": "transparencia", "source": "eleitos", "level": "publico", "basis": "origem_publica", "origem_publica": ["tse"],
+      "reasons": ["project.yaml: classification.sources.eleitos.origem_publica tse"]
+    },
+    "projects/transparencia/sources/censo_21mais.csv": {
+      "project": "transparencia", "source": "censo_21mais", "level": "publico", "basis": "origem_publica", "origem_publica": ["ibge"],
+      "reasons": ["project.yaml: classification.sources.censo_21mais.origem_publica ibge"]
+    },
+    "projects/abertos/sources/municipios.csv": {
+      "project": "abertos", "source": "municipios", "level": "publico", "basis": "declarado", "origem_publica": null,
+      "reasons": ["project.yaml: classification.level publico"]
+    },
+    "projects/fantasma/sources/x.csv": {
+      "project": "fantasma", "source": "x", "level": "publico", "basis": "origem_publica", "origem_publica": ["inexistente"],
+      "reasons": ["project.yaml: classification.origem_publica inexistente"]
+    },
+    "data/banco_externo.duckdb": {
+      "project": null, "source": "conexão banco_ext", "level": "nao_classificado", "basis": "padrao", "origem_publica": null,
+      "reasons": ["conexão banco_ext sem classificação"]
+    }
+  },
+  "prefixes": [
+    { "prefix": "published/exemplo/", "project": "exemplo", "level": "pessoal", "basis": "derivado", "origem_publica": null, "reasons": ["nível do projeto exemplo"] },
+    { "prefix": "published/transparencia/", "project": "transparencia", "level": "publico", "basis": "origem_publica", "origem_publica": ["ibge", "tse"], "reasons": ["nível do projeto transparencia"] }
+  ],
+  "errors": []
+}

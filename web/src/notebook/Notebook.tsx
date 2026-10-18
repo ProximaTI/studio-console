@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorView } from '@codemirror/view';
 import MarkdownIt from 'markdown-it';
-import { Cell, CellType, newId, parseCells, serializeCells, collectInputs } from './cells';
+import { Cell, CellType, newId, parseCells, serializeCells, collectInputs, collectInputDefaults } from './cells';
 import { jget, runQuery } from '../api';
 import { renderInline } from '../render/interpolate';
 import ResultsGrid from '../components/ResultsGrid';
@@ -40,7 +40,7 @@ export default function Notebook({
 }) {
   const [cells, setCells] = useState<Cell[]>(() => parseCells(value));
   const [edited, setEdited] = useState<Record<string, boolean>>({}); // células texto em modo edição
-  const [inputs, setInputs] = useState<Record<string, any>>({});
+  const [inputs, setInputs] = useState<Record<string, any>>(() => collectInputDefaults(cells));
   const lastSerialized = useRef(value);
   const activeEditor = useRef<ActiveEditor>(null);
   const views = useRef<Record<string, EditorView>>({}); // cellId -> editor (p/ inserir no cursor)
@@ -139,7 +139,14 @@ export default function Notebook({
   // Reparsing externo: se o value mudou por fora (troca de arquivo), recarrega as células.
   useEffect(() => {
     if (value !== lastSerialized.current) {
-      setCells(parseCells(value));
+      const next = parseCells(value);
+      setCells(next);
+      // Filtro vazio da página nova abre no defaultValue do input, como no 📦/☁.
+      const defs = collectInputDefaults(next);
+      setInputs((p) => {
+        const add = Object.fromEntries(Object.entries(defs).filter(([n]) => p[n] === undefined || p[n] === ''));
+        return Object.keys(add).length ? { ...p, ...add } : p;
+      });
       resetRuns();
       setEdited({});
       lastSerialized.current = value;
@@ -372,7 +379,7 @@ export default function Notebook({
                       className="nb-md"
                       onDoubleClick={inVb ? undefined : () => setEdited((e) => ({ ...e, [c.id]: true }))}
                       title={inVb ? 'View Block (read-only até desacoplar)' : 'Duplo-clique para editar'}
-                      dangerouslySetInnerHTML={{ __html: mdIt.render(renderInline(c.source || '_(vazio)_', dataMap, params)) }}
+                      dangerouslySetInnerHTML={{ __html: mdIt.render(renderInline(c.source || '_(vazio)_', dataMap, params, inputsForSql)) }}
                     />
                   ) : (
                     <CellEditor

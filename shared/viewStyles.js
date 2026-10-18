@@ -83,8 +83,13 @@ const fromTable = (vb, ctx) =>
 // são referência semântica ({dim, level?, values[]}) e só o catálogo sabe virar
 // coluna. Sem isso, um estilo que monta o próprio SQL exibia linhas que o bloco
 // declarou excluir — filtro declarado e não aplicado.
+//
+// Os ARGUMENTOS seguem a mesma regra quando o bloco é semântico: ctx.paramPreds
+// chega traduzido pelo catálogo (e com os argumentos silenciosos da página).
+// Fora do caminho semântico, `from` é coluna da fonte e vale direto.
 const whereOf = (vb, ctx) => {
-  const preds = [...paramPreds(vb), ...((ctx && ctx.filterPreds) || [])];
+  const pp = ctx && ctx.paramPreds ? ctx.paramPreds : paramPreds(vb);
+  const preds = [...pp, ...((ctx && ctx.filterPreds) || [])];
   return preds.length ? '\nwhere ' + preds.join('\n  and ') : '';
 };
 
@@ -93,7 +98,11 @@ function checkRoles(vb, source, required, optional = []) {
   const r = vb.roles || {};
   const missing = required.filter((k) => !r[k]);
   if (missing.length) return { ok: false, needsRoles: true, reason: 'mapeie os papéis: ' + missing.join(', ') };
-  const cols = new Set((source?.columns || []).map((c) => c.name));
+  // Fonte SEM colunas conhecidas (validação estrutural da spec, que não abre o
+  // banco) não prova que a coluna não existe: a conferência fica para quem
+  // conhece o fato — o build/apply valida de novo com as colunas reais.
+  if (!(source?.columns || []).length) return { ok: true };
+  const cols = new Set(source.columns.map((c) => c.name));
   const bad = [...required, ...optional].filter((k) => r[k] && !cols.has(r[k]));
   if (bad.length) return { ok: false, needsRoles: true, reason: 'colunas inexistentes na fonte: ' + bad.map((k) => r[k]).join(', ') };
   return { ok: true };
@@ -135,6 +144,9 @@ function relationGraphBody(vb, qname) {
   const [o, d] = vb.dims || [];
   const m = (vb.metrics || [])[0];
   const attrs = [`data={${qname}}`, `source=${dimAlias(o)}`, `target=${dimAlias(d)}`, `edgeValue=${metricAlias(m)}`];
+  // relação sem direção (catálogo: relation.directed: false) — sem seta, e o
+  // valor do nó sem atributo próprio passa a ser a soma das ligações dele
+  if (vb.directed === false) attrs.push('directed=false');
   const ATR = { label: 'Label', group: 'Group', layer: 'Layer', value: 'Value', detail: 'Detail' };
   for (const [dim, lado] of [[o, 'source'], [d, 'target']])
     for (const [k, suf] of Object.entries(ATR)) if (dim.node && dim.node[k]) attrs.push(`${lado}${suf}=${dim.node[k]}`);
@@ -155,7 +167,7 @@ export const TABLE_STYLES = ['tabular', 'group'];
 export const ORDER_IGNORED_STYLES = ['pivot', 'graph.histogram', 'graph.line', 'graph.network'];
 
 /** Estilos que desenham linha de referência (`reference`). */
-export const REFERENCE_STYLES = ['graph.bar', 'graph.line', 'graph.bubble', 'graph.range'];
+export const REFERENCE_STYLES = ['graph.bar', 'graph.line', 'graph.bubble', 'graph.range', 'graph.heatmap'];
 /**
  * Onde `from` (ler o valor de uma coluna) é aceito: só nos estilos cujo corpo
  * filtra a métrica de referência para fora das séries. Em bubble e range a
@@ -515,7 +527,11 @@ export const STYLES = [
       const name = vb.queries?.[0]?.name || vb.id;
       const keys = ['fromName', 'fromLat', 'fromLon', 'toName', 'toLat', 'toLon', ...(r.weight ? ['weight'] : [])];
       const cols = [...new Set(keys.map((k) => r[k]))];
-      const sql = (ctx.ctePrefix || '') + 'select ' + cols.map(q).join(', ') + '\nfrom ' + q(fromTable(vb, ctx)) + whereOf(vb, ctx);
+      // `limit` (bloco semântico) corta as ligações FRACAS antes de desenhar:
+      // com o peso mapeado, ficam as N mais pesadas. Sem limit (bloco cru), a
+      // saída é a de sempre.
+      const corte = vb.limit ? (r.weight ? '\norder by ' + q(r.weight) + ' desc' : '') + '\nlimit ' + Number(vb.limit) : '';
+      const sql = (ctx.ctePrefix || '') + 'select ' + cols.map(q).join(', ') + '\nfrom ' + q(fromTable(vb, ctx)) + whereOf(vb, ctx) + corte;
       const attrs = keys.map((k) => `${k}=${r[k]}`).join(' ');
       const map = r.map === 'brazil' ? 'brazil' : 'world';
       return { queries: [{ name, sql }], body: `<ConnectionMap data={${name}} map=${map} ${attrs}/>` };
@@ -718,6 +734,50 @@ export const STYLES = [
         const m = (vb.metrics || [])[0];
         const fmt = m.fmt ? ` fmt=${m.fmt}` : '';
         return `<PointMap data={${qn}} areaCol=${dimAlias(vb.dims[0])} value=${metricAlias(m)}${fmt} showLabels=true/>`;
+      }),
+  },
+  {
+    // MAPA DE CALOR: a matriz linhas × colunas lida pela COR. Convenção de ordem,
+    // como no graph.sankey: dimensão 1 = linhas, dimensão 2 = colunas, métrica =
+    // cor. A escala vem da `reference` (valor = centro divergente; par = domínio
+    // da cor) — ver buildHeatmapOption. Compila para o <Heatmap> do Evidence core.
+    id: 'graph.heatmap',
+    label: 'Graph · mapa de calor (matriz)',
+    question: 'onde a intensidade se concentra numa matriz linhas × colunas',
+    breaks: [
+      {
+        quando: 'passa de ~60 linhas — os rótulos não se leem e cada linha vira um fio',
+        use: 'tabular',
+        check: { classe: 'dado', medir: 'distinct', de: 'dim0', op: '>', limite: 60 },
+      },
+      {
+        quando: 'a métrica é CONTAGEM ABSOLUTA — a cor mostra o tamanho de cada linha, não o perfil; use uma taxa (%, quociente locacional)',
+        use: 'group',
+        check: { classe: 'estatico', medir: 'natureza', de: 'metric0', op: '=', limite: 'extensiva' },
+      },
+    ],
+    fallback: 'tabular',
+    planHint:
+      '2 dimensões — 1ª = LINHAS, 2ª = COLUNAS — e 1 métrica (a cor), de preferência uma taxa. Para taxa com ponto neutro (quociente locacional, razão), reference: [{value: 1, label: "média"}, {value: [0, 3], label: "satura em 3"}] — valor único = centro da escala divergente, par = domínio da cor. Sem reference, a escala é sequencial. As colunas saem em diagonal (cada uma na linha do seu máximo), salvo se a dimensão das colunas for temporal ou o bloco ordenar por ela.',
+    queryCount: 1,
+    requires: (vb) =>
+      need(
+        (vb.dims || []).length === 2 && (vb.metrics || []).length === 1,
+        'precisa de EXATAMENTE 2 dimensões, na ordem LINHAS · COLUNAS, e 1 métrica (a cor)'
+      ),
+    compile: (ctx) =>
+      oneQuery(ctx, (vb, qn) => {
+        const m = (vb.metrics || [])[0] || {};
+        const [linha, coluna] = vb.dims;
+        const nomesColuna = [dimAlias(coluna), coluna.dim, coluna.column].filter(Boolean);
+        // Colunas em diagonal, a não ser que tenham ordem própria: o tempo, ou a
+        // que o bloco pediu. Sem isso a ordem seria a do SQL (métrica desc), que
+        // não quer dizer nada no eixo.
+        const ordemPropria = isTemporalDim(coluna, ctx.source) || (vb.order || []).some((o) => nomesColuna.includes(o.by));
+        const attrs = [`data={${qn}}`, `x=${dimAlias(coluna)}`, `y=${dimAlias(linha)}`, `value=${metricAlias(m)}`];
+        if (m.fmt) attrs.push(`valueFmt=${m.fmt}`);
+        if (!ordemPropria) attrs.push('xSort=diagonal');
+        return `<Heatmap ${attrs.join(' ')}${refAttr(vb)}/>`;
       }),
   },
   {
@@ -955,7 +1015,10 @@ export function compileParamInputs(vb, ctePrefix = '', optsSqlFor = null) {
           `select distinct cast(${q(p.from)} as varchar) as value\nfrom ${q(fromTable(vb, null))}\nwhere ${q(p.from)} is not null\norder by 1`;
       segments.push('```sql ' + optsName + '\n' + optsSql + '\n```');
       const todos = (p.default ?? '%') === '%' ? '<DropdownOption value="%" valueLabel="Todos"/>' : '';
-      segments.push(`<Dropdown name=${p.name} data={${optsName}} value=value title="${title}">${todos}</Dropdown>`);
+      // Sem "Todos", o seletor abre num valor declarado (ex.: Brasil) — sem
+      // defaultValue ele abriria na 1ª opção da lista, em ordem alfabética.
+      const padrao = todos ? '' : ` defaultValue="${attrEsc(p.default)}"`;
+      segments.push(`<Dropdown name=${p.name} data={${optsName}} value=value title="${title}"${padrao}>${todos}</Dropdown>`);
     } else if (p.type === 'text') {
       segments.push(`<TextInput name=${p.name} title="${title}" defaultValue="${attrEsc(p.default ?? '%')}"/>`);
     } else if (p.type === 'number') {

@@ -20,7 +20,7 @@ describe('treemap: composição', () => {
   it('uma dimensão vira lista plana; duas, aninhamento', () => {
     expect(tree({}).series[0].data.map((d) => d.name)).toEqual(['Sul', 'Sul', 'Sudeste']);
     const d2 = tree({ inner: 'servico' }).series[0].data;
-    expect(d2.map((d) => d.name)).toEqual(['Sul', 'Sudeste']);
+    expect(d2[0].name).toBe('Sul');
     expect(d2[0].children.map((c) => c.name)).toEqual(['Corte', 'Escova']);
   });
 
@@ -31,6 +31,40 @@ describe('treemap: composição', () => {
     const nomes = tree({}, sujo).series[0].data.map((d) => d.name);
     expect(nomes).not.toContain('Norte');
     expect(nomes).not.toContain('Centro');
+  });
+
+  // Rótulo branco fixo sumia nos tons claros da paleta (#adcdff da paleta azul):
+  // a cor do retângulo é fixada na ordem das linhas e o texto segue o contraste.
+  it('texto branco no tom escuro, escuro no tom claro — e os filhos herdam do pai', () => {
+    const pal = ['#1351b4', '#adcdff'];
+    const plano = buildTreemapOption({ rows, attrs: { x: 'regiao', y: 'v' }, palette: pal, dark: false }).series[0].data;
+    expect(plano.map((d) => d.itemStyle.color)).toEqual(['#1351b4', '#adcdff', '#1351b4']);
+    expect(plano.map((d) => d.label.color)).toEqual(['#fff', '#1d1d20', '#fff']);
+    const rs = [...rows, { regiao: 'Sudeste', servico: 'Escova', v: 4 }];
+    const aninhado = buildTreemapOption({ rows: rs, attrs: { x: 'regiao', inner: 'servico', y: 'v' }, palette: pal, dark: false }).series[0].data;
+    expect(aninhado[1].itemStyle.color).toBe('#adcdff');
+    expect(aninhado[1].upperLabel.color).toBe('#1d1d20');
+    expect(aninhado[1].children.every((c) => c.label.color === '#1d1d20')).toBe(true);
+    expect(aninhado[0].children.every((c) => c.label.color === '#fff')).toBe(true);
+  });
+
+  // O colorSaturation do ECharts mexe na LUMINOSIDADE: os filhos saíam num azul
+  // vivo fora da paleta. Agora o filho tem a cor do grupo e a borda da superfície.
+  it('aninhado: filho na cor exata do grupo, separado pela borda da superfície', () => {
+    const rs = [...rows, { regiao: 'Sudeste', servico: 'Escova', v: 4 }];
+    const o = buildTreemapOption({ rows: rs, attrs: { x: 'regiao', inner: 'servico', y: 'v' }, palette: ['#003A79'], dark: false });
+    const filhos = o.series[0].data.flatMap((g) => g.children);
+    expect(filhos.every((c) => c.itemStyle.color === '#003A79' && c.itemStyle.borderColor === '#fff')).toBe(true);
+    expect(JSON.stringify(o.series[0].levels)).not.toContain('colorSaturation');
+  });
+
+  // A faixa de título repetiria o nome e comeria a altura do único filho.
+  it('grupo de um filho só vira retângulo simples', () => {
+    const d = tree({ inner: 'servico' }).series[0].data;
+    expect(d[1]).toMatchObject({ name: 'Sudeste · Corte', value: 20 });
+    expect(d[1].children).toBeUndefined();
+    const igual = tree({ inner: 'servico' }, [{ regiao: 'Brasil', servico: 'Brasil', v: 3 }]).series[0].data;
+    expect(igual[0].name).toBe('Brasil');
   });
 
   // Num relatório, navegação por clique é estado escondido: quem lê o snapshot
