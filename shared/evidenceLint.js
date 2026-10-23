@@ -44,11 +44,11 @@ const CUSTOM_NEEDS_PORT = {
   Repeat:
     'container Nested (F3) — não existe no Evidence core; no deploy Evidence, copie para components/ o porte evidence-components/Repeat.svelte, o helper studioEvidence.js e o motor (shared/smallMultiples.js + chartOption.js + format.js + designTokens.js)',
   Treemap:
-    'composição hierárquica — não existe no Evidence core (o core tem apenas a família de barras para parte-de-um-todo); no deploy Evidence, copie para components/ o porte evidence-components/Treemap.svelte, o helper studioEvidence.js e o motor (shared/chartOption.js + format.js + designTokens.js)',
+    'composição hierárquica — não existe no Evidence core (o core tem apenas a família de barras para parte-de-um-todo); no deploy Evidence, copie para components/ o porte evidence-components/Treemap.svelte, o helper studioEvidence.js e o motor (shared/chartOption.js + smallMultiples.js + format.js + designTokens.js)',
   RelationGraph:
     'grafo de relações da console (rede ou camadas; clique isola as relações de um nó) — não existe no Evidence core; no deploy Evidence, copie para components/ o porte evidence-components/RelationGraph.svelte, o helper studioEvidence.js e o motor (shared/relationGraph.js + format.js + designTokens.js)',
   RangeChart:
-    'marca de intervalo (faixa + centro) da console — o equivalente mais próximo no Evidence core é <BoxPlot>, que tem outra premissa de entrada (linhas cruas, não p25/mediana/p75 já agregados); no deploy Evidence, copie para components/ o porte evidence-components/RangeChart.svelte, o helper studioEvidence.js e o motor (shared/chartOption.js + format.js + designTokens.js)',
+    'marca de intervalo (faixa + centro) da console — o equivalente mais próximo no Evidence core é <BoxPlot>, que tem outra premissa de entrada (linhas cruas, não p25/mediana/p75 já agregados); no deploy Evidence, copie para components/ o porte evidence-components/RangeChart.svelte, o helper studioEvidence.js e o motor (shared/chartOption.js + smallMultiples.js + format.js + designTokens.js)',
 };
 
 // Existem na console mas NÃO no Evidence core.

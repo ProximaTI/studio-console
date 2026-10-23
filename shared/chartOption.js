@@ -11,6 +11,7 @@
 //   refLine={[{axis,value|from,label}]} (linhas de corte — ver refsOf).
 import { formatNumber } from './format.js';
 import { contrastRatio } from './designTokens.js';
+import { niceCeil } from './smallMultiples.js';
 
 function asArray(v) {
   if (Array.isArray(v)) return v;
@@ -127,6 +128,26 @@ function markLineOf(refs, { swap, catData, txt, fmtVal }) {
   };
 }
 
+/**
+ * Limites de um eixo de VALOR que alcançam as referências dele. O ECharts não
+ * conta markLine/markArea na extensão do eixo: a linha acima do maior dado sumia
+ * sem aviso (a SciELO a 25% num gráfico de barras que ia até 13%). Em função, o
+ * ECharts entrega a extensão dos DADOS; devolver null mantém o eixo automático,
+ * com o arredondamento dele, sempre que a marca já cabe — o zero conta como
+ * dentro, porque o eixo automático o inclui. Só a referência que sai da faixa
+ * fixa o limite: 5% de folga para o rótulo e teto redondo.
+ */
+function alcanceDasRefs(refs, eixo) {
+  const vals = refs.filter((r) => r.axis === eixo).flatMap((r) => (r.faixa ? [r.de, r.ate] : [r.value]));
+  if (!vals.length) return {};
+  const hi = Math.max(...vals);
+  const lo = Math.min(...vals);
+  return {
+    min: (ext) => (lo < Math.min(0, ext.min) ? -niceCeil(-lo * 1.05) : null),
+    max: (ext) => (hi > Math.max(0, ext.max) ? niceCeil(hi * 1.05) : null),
+  };
+}
+
 function axisLabelColor(dark) {
   return dark ? '#cfd3dc' : '#4b5563';
 }
@@ -182,6 +203,10 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
   // a linha que o leitor procura, ficava sem marca. Num ranking curto cada
   // posição vira um tick.
   const rankMax = rankAxis ? Math.max(1, ...rows.map((r) => Number(r[ys[0]])).filter((v) => Number.isFinite(v))) : 0;
+  const refs = refsOf(a.refLine, rows);
+  // Domínio já decidido por fora (posição, 100%, escala compartilhada) vence a
+  // referência — ela continua desenhada, e o leitor vê o eixo que escolheu.
+  const alcance = rankAxis || pct100 || yDomain ? {} : alcanceDasRefs(refs, 'y');
   const valAxis = {
     type: 'value',
     inverse: rankAxis || undefined,
@@ -191,8 +216,8 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
     axisLabel: { color: txt, formatter: temFmt ? (v) => fmtVal(v) : undefined },
     // pct100 já tem domínio próprio (0–100) e vence o compartilhado.
     // Num eixo de posição o piso é 1: não existe "lugar zero".
-    min: rankAxis ? 1 : !pct100 && yDomain ? yDomain.min : undefined,
-    max: rankAxis ? rankMax : pct100 ? 100 : yDomain ? yDomain.max : undefined,
+    min: rankAxis ? 1 : !pct100 && yDomain ? yDomain.min : alcance.min,
+    max: rankAxis ? rankMax : pct100 ? 100 : yDomain ? yDomain.max : alcance.max,
   };
 
   let series;
@@ -268,7 +293,6 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
 
   // Referências vão na PRIMEIRA série: o markLine é desenhado uma vez, sobre a
   // grade inteira, e não uma por série.
-  const refs = refsOf(a.refLine, rows);
   const linhas = refs.filter((r) => !r.faixa);
   const faixas = refs.filter((r) => r.faixa);
   // Na bolha o X é eixo de VALOR: a referência se posiciona pelo número (IE = 1),
@@ -294,11 +318,13 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
           nameLocation: a.xAxisTitle ? 'middle' : undefined,
           nameGap: a.xAxisTitle ? 30 : undefined,
           axisLabel: { color: txt, formatter: xFmt ? (v) => fmtX(v) : undefined },
+          // na bolha 'x' também é eixo de valor: a referência nele também o alcança
+          ...alcanceDasRefs(refs, 'x'),
         }
       : swap
         ? valAxis
         : catAxis;
-  const yAxis = kind === 'scatter' ? { ...valAxis, max: undefined } : swap ? catAxis : valAxis;
+  const yAxis = kind === 'scatter' ? { ...valAxis, max: alcance.max } : swap ? catAxis : valAxis;
   const showLegend = series.length > 1;
 
   return {
@@ -401,6 +427,7 @@ export function buildRangeOption({ rows, attrs, palette, dark }) {
       type: 'value',
       name: a.yAxisTitle || undefined,
       axisLabel: { color: txt, formatter: yFmt ? (v) => fmtVal(v) : undefined },
+      ...alcanceDasRefs(refsOf(a.refLine, rows || []), 'y'),
     },
     series: [
       {

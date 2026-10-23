@@ -13,8 +13,8 @@ não aceita componentes Svelte.
 | `RelationGraph` | grafo de relações: camadas ou rede, clique isola, painel | `relationGraph.js` |
 | `CollaborationGraph` | rede de colaboração — invólucro do RelationGraph | `relationGraph.js` |
 | `ConnectionMap` | arcos entre pontos geográficos (mundo ou Brasil) | `mapOption.js` |
-| `Treemap` | composição em retângulos, 1 ou 2 níveis | `chartOption.js` |
-| `RangeChart` | faixa (mínimo · centro · máximo) por categoria | `chartOption.js` |
+| `Treemap` | composição em retângulos, 1 ou 2 níveis | `chartOption.js` + `smallMultiples.js` |
+| `RangeChart` | faixa (mínimo · centro · máximo) por categoria | `chartOption.js` + `smallMultiples.js` |
 | `Repeat` | pequenos múltiplos com escala comum, ou tabelas por grupo | `smallMultiples.js` + `chartOption.js` |
 
 ## Instalação

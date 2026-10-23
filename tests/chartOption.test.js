@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildChartOption, BUBBLE_LABEL_MAX } from '../shared/chartOption.js';
+import { buildChartOption, buildRangeOption, BUBBLE_LABEL_MAX } from '../shared/chartOption.js';
 
 const rows = [
   { mes: 'jan', a: 10, b: 30 },
@@ -38,6 +38,92 @@ describe('linha de referência (refLine)', () => {
     // JSON como string (é assim que chega do atributo da página)
     const ml = opt('[{"axis":"y","value":3}]').series[0].markLine;
     expect(ml.data[0].yAxis).toBe(3);
+  });
+});
+
+// O ECharts não conta markLine/markArea na extensão do eixo: a SciELO a 25% num
+// gráfico de barras que ia até 13% sumia sem aviso (periodicos-br, 23/10/2026).
+// O limite vira função — o ECharts a chama com a extensão dos DADOS — e só fixa
+// quando a marca sai da faixa; null devolve o eixo automático.
+describe('referência fora da faixa dos dados: o eixo de valor a alcança', () => {
+  const rows = [
+    { faixa: 'A', n: 2 },
+    { faixa: 'B', n: 80 },
+  ];
+  const dados = { min: 2, max: 80 };
+  const opt = (refLine, over = {}, kind = 'bar') =>
+    buildChartOption({ kind, rows, attrs: { x: 'faixa', y: 'n', refLine, ...over }, palette: ['#000'], dark: false });
+
+  it('linha acima do maior dado sobe o teto, com folga e número redondo', () => {
+    const y = opt([{ axis: 'y', value: 250, label: 'meta' }]).yAxis;
+    expect(y.max(dados)).toBe(300); // 250 + 5% → 262,5 → 300
+    expect(y.min(dados)).toBeNull();
+  });
+
+  it('o caso que motivou: fatia até 13%, referência em 25% — o eixo vai a 30%', () => {
+    const r = [{ f: 'a', p: 0.08 }, { f: 'b', p: 0.132 }];
+    const o = buildChartOption({ kind: 'bar', rows: r, attrs: { x: 'f', y: 'p', refLine: [{ value: 0.25 }] } });
+    expect(o.yAxis.max({ min: 0.08, max: 0.132 })).toBeCloseTo(0.3, 10);
+  });
+
+  it('linha abaixo de zero desce o piso; acima do zero e abaixo do menor dado não mexe (o eixo já começa no zero)', () => {
+    const y = opt([{ axis: 'y', value: -5 }]).yAxis;
+    expect(y.min(dados)).toBe(-6); // 5 + 5% → 5,25 → 6
+    expect(y.max(dados)).toBeNull();
+    expect(opt([{ axis: 'y', value: 1 }]).yAxis.min(dados)).toBeNull();
+  });
+
+  it('linha dentro da faixa deixa o eixo automático', () => {
+    const y = opt([{ axis: 'y', value: 50 }]).yAxis;
+    expect(y.max(dados)).toBeNull();
+    expect(y.min(dados)).toBeNull();
+  });
+
+  it('faixa parcialmente fora: o extremo que sai é o que conta', () => {
+    const y = opt([{ axis: 'y', value: [60, 120], label: 'meta' }]).yAxis;
+    expect(y.max(dados)).toBe(150); // 120 + 5% → 126 → 150
+    expect(y.min(dados)).toBeNull();
+  });
+
+  it('deitado (swapXY), o eixo de valor é o X — é ele que alcança', () => {
+    const o = opt([{ axis: 'y', value: 250 }], { swapXY: 'true' });
+    expect(o.xAxis.max(dados)).toBe(300);
+    expect(o.yAxis.type).toBe('category');
+  });
+
+  it('referência no eixo de CATEGORIA e gráfico sem referência não tocam o eixo de valor', () => {
+    expect(opt([{ axis: 'x', value: 2 }]).yAxis.max).toBeUndefined();
+    expect(opt(undefined).yAxis.max).toBeUndefined();
+    expect(opt(undefined).yAxis.min).toBeUndefined();
+  });
+
+  it('domínio decidido por fora vence: escala compartilhada, 100% e posição', () => {
+    const fixo = buildChartOption({ kind: 'bar', rows, attrs: { x: 'faixa', y: 'n', refLine: [{ value: 250 }] }, yDomain: { min: 0, max: 100 } });
+    expect(fixo.yAxis.max).toBe(100);
+    expect(opt([{ value: 250 }], { type: 'stacked100' }).yAxis.max).toBe(100);
+    const bump = opt([{ value: 250 }], { yInverted: 'true' }, 'line').yAxis;
+    expect(bump.max).toBe(80);
+    expect(bump.min).toBe(1);
+  });
+
+  it('bolha: os DOIS eixos são de valor e cada um alcança a própria referência', () => {
+    const r = [{ ie: 0.4, cit: 1.2 }, { ie: 2.5, cit: 0.3 }];
+    const o = buildChartOption({
+      kind: 'scatter',
+      rows: r,
+      attrs: { x: 'ie', y: 'cit', refLine: [{ axis: 'x', value: 4 }, { axis: 'y', value: 3 }] },
+    });
+    expect(o.xAxis.max({ min: 0.4, max: 2.5 })).toBe(5); // 4,2 → 5
+    expect(o.yAxis.max({ min: 0.3, max: 1.2 })).toBe(4); // 3,15 → 4
+  });
+
+  it('RangeChart: a referência acima do maior máximo também estica o eixo', () => {
+    const o = buildRangeOption({
+      rows: [{ g: 'a', lo: 0.2, mid: 0.4, hi: 0.6 }],
+      attrs: { x: 'g', low: 'lo', mid: 'mid', high: 'hi', refLine: [{ value: 1.0, label: 'média do campo' }] },
+    });
+    expect(o.yAxis.max({ min: 0.2, max: 0.6 })).toBeCloseTo(1.5, 10); // 1,05 → 1,5
+    expect(o.yAxis.min({ min: 0.2, max: 0.6 })).toBeNull();
   });
 });
 
