@@ -62,7 +62,18 @@ export function sharedDomain(groups, yCols, kind) {
     const pad = (max - min) * 0.05 || Math.abs(max) * 0.05 || 1;
     return { min: min - pad, max: max + pad };
   }
-  return { min: Math.min(0, min), max: max === 0 ? 1 : max };
+  return { min: Math.min(0, min), max: max === 0 ? 1 : niceCeil(max) };
+}
+
+// Teto "redondo" para o eixo fixo: com `max` explícito o ECharts rotula o próprio
+// valor (0,47293473 virava "7293473" cortado na margem). Sobe para o primeiro de
+// 1 · 1,5 · 2 · 2,5 · 3 · 4 · 5 · 6 · 8 · 10 vezes a potência de 10 do valor.
+export function niceCeil(v) {
+  if (!Number.isFinite(v) || v <= 0) return v;
+  const p = 10 ** Math.floor(Math.log10(v));
+  const m = v / p;
+  const passo = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => s >= m - 1e-9);
+  return passo * p;
 }
 
 /** Painéis de gráfico vão em GRADE (varre-se de uma vez); tabela segue empilhada. */

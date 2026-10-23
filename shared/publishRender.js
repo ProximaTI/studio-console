@@ -220,7 +220,7 @@ export function createPublishRenderer(ctx) {
             buildChartOption({
               kind: plano.kind,
               rows: g.rows,
-              attrs: { x: a.x, y: a.y },
+              attrs: { x: a.x, y: a.y, yFmt: a.yFmt },
               palette,
               dark: ctx.theme && ctx.theme.mode === 'dark',
               yDomain: plano.domain,

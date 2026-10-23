@@ -919,6 +919,9 @@ export const STYLES = [
         `  from (\n${String(ctx.baseSql).trim().split('\n').map((l) => '    ' + l).join('\n')}\n  ) b\n` +
         `) t\nwhere _rn <= ${lim}\norder by ${parents}, _rn`;
       const childX = n.child[0];
+      // yFmt como nos gráficos de query única: sem ele os painéis saíam com o
+      // eixo cru (0,4 em vez de 40%) — a escala é compartilhada, o formato também.
+      const fmt = vb.metrics[0]?.fmt;
       const attrs = [
         `data={${name}}`,
         `by="${attrEsc(n.parent.join(','))}"`,
@@ -926,6 +929,7 @@ export const STYLES = [
         `x=${childX}`,
         `y=${metric}`,
         `maxGroups=${Number(n.maxGroups) || 50}`,
+        ...(fmt ? [`yFmt=${fmt}`] : []),
       ].join(' ');
       return { queries: [{ name, sql }], body: `<Repeat ${attrs}/>` };
     },

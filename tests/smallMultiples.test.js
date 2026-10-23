@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { partitionBy, sharedDomain, isPanelChart, PANEL_HEIGHT, repeatPlan } from '../shared/smallMultiples.js';
+import { partitionBy, sharedDomain, isPanelChart, PANEL_HEIGHT, repeatPlan, niceCeil } from '../shared/smallMultiples.js';
 import { buildChartOption } from '../shared/chartOption.js';
 
 // Saída típica do estilo `nested`: UMA query já particionada e ordenada
@@ -29,6 +29,22 @@ describe('partitionBy — uma fonte para os dois renderizadores', () => {
     expect(partitionBy(ROWS, 'regiao,servico', 50).total).toBe(4);
     expect(partitionBy(ROWS, ['regiao', 'servico'], 50).groups[0].key).toBe('Sudeste · Corte');
     expect(partitionBy(null, 'regiao', 50)).toEqual({ groups: [], total: 0 });
+  });
+});
+
+describe('niceCeil — o teto do eixo fixo é um número redondo', () => {
+  it('sobe para o primeiro passo redondo da potência de 10 do valor', () => {
+    // 0,47293473 rotulava "7293473" cortado na margem do painel
+    expect(niceCeil(0.47293473)).toBeCloseTo(0.5, 12);
+    expect(niceCeil(0.13)).toBeCloseTo(0.15, 12);
+    expect(niceCeil(30)).toBe(30);
+    expect(niceCeil(100)).toBe(100);
+    expect(niceCeil(7300)).toBe(8000);
+    expect(niceCeil(0)).toBe(0);
+  });
+  it('sharedDomain de barras usa o teto redondo', () => {
+    const g = [{ key: 'a', rows: [{ v: 0.4729 }] }, { key: 'b', rows: [{ v: 0.09 }] }];
+    expect(sharedDomain(g, 'v', 'bar')).toEqual({ min: 0, max: 0.5 });
   });
 });
 
