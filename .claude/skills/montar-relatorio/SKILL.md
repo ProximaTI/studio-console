@@ -105,6 +105,12 @@ const sql = compileCatalogSql({ catalog, hash: 'dev', metrics: ['faturamento'], 
   rankeada) e 1 métrica `posicao(...)` do catálogo; `bump: {top: N}` recorta "esteve no top N em ALGUM
   período", preservando a trajetória inteira. `variacao_posicao` exige DOIS estágios de janela (janela
   aninhada é ilegal em SQL) — o compilador materializa a posição na CTE `posicoes`.
+- **`graph.dumbbell`** (halteres, SPEC_halteres.md) — quanto cada um MUDOU entre dois pontos. Forma A:
+  1 dimensão + 2 métricas da MESMA unidade, na ordem início · fim (o `reportPlan` recusa `fmt`
+  diferentes). Forma B: 2 dimensões (uma temporal) + 1 métrica, com filtro deixando só os dois
+  períodos — o pivô é no componente `<DumbbellChart>` (menor período = início, maior = fim). Deitado,
+  ordenado pela variação; `order` pela entidade vira `sort=query`. Lado ausente é lacuna (um ponto
+  só), nunca zero. Na forma B o `limit` do bloco corta linhas entidade×período, não entidades.
 
 Config de bloco por estilo: `pivot`, `nested`, `distribution`, `bump` — atravessam
 `compileSemanticBlock` → marcador → absorção F6, todos pelo mesmo padrão.

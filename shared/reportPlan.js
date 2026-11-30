@@ -190,6 +190,17 @@ export function validateReportPlan(plan, { catalog, factColumns } = {}) {
         if (topo !== undefined && (!Number.isInteger(topo) || topo < 2))
           err(bp + '.bump.top', 'quantas posições mostrar: inteiro ≥ 2 (recorte "esteve no top N em algum período")');
       }
+      // graph.dumbbell, forma A: as duas métricas são as pontas do MESMO eixo.
+      // R$ numa ponta e contagem na outra é erro, não aviso — e só o catálogo
+      // sabe o fmt (o vbDraft do requires() não o carrega).
+      if (b.style === 'graph.dumbbell' && bdims.length === 1 && metrics.length === 2) {
+        const [f0, f1] = metrics.map((n) => mets[n]?.fmt || '');
+        if (f0 !== f1)
+          err(
+            bp + '.metrics',
+            `no halteres as duas métricas são as pontas do mesmo eixo, e "${metrics[0]}" (${f0 || 'sem fmt'}) e "${metrics[1]}" (${f1 || 'sem fmt'}) têm unidades diferentes — escolha métricas da mesma unidade ou use "graph.bar"`,
+          );
+      }
       if (b.style === 'graph.histogram') {
         const bins = b.distribution?.bins;
         if (!Number.isInteger(bins) || bins < MIN_BINS || bins > MAX_BINS)

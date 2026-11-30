@@ -195,7 +195,7 @@ export const ORIENTATION_STYLES = ['graph.bar', 'graph.histogram'];
  * No `group` a opção só age no cruzamento que vira gráfico; na tabela o
  * cabeçalho da coluna já é o rótulo.
  */
-export const AXIS_TITLE_STYLES = ['graph.bar', 'graph.line', 'graph.range', 'graph.heatmap', 'group'];
+export const AXIS_TITLE_STYLES = ['graph.bar', 'graph.line', 'graph.range', 'graph.heatmap', 'graph.dumbbell', 'group'];
 
 /**
  * Opções de bloco que ATRAVESSAM estilos. Ficam aqui, e não no prompt, pelo
@@ -371,7 +371,7 @@ export const NAO_PORTADOS = [
 // prompt (styleMenuLines) ignora os dois campos.
 //   check: { classe: 'estatico' | 'dado',
 //            medir: 'metricasPlotadas' | 'agregacao' | 'natureza' | 'distinct' | 'min' | 'interseccao',
-//            de?: 'metricasPlotadas' | 'metric0' | 'dim0' | 'dim1' | 'dimTemporal' | 'nestedParent' | [dims],
+//            de?: 'metricasPlotadas' | 'metric0' | 'dim0' | 'dim1' | 'dimTemporal' | 'dimCategoria' | 'nestedParent' | [dims],
 //            op: '>' | '<' | '=' | 'em' | 'naoVazia', limite?, so?: 'cruzamentoSimples' }
 
 // registro ------------------------------------------------------------------
@@ -884,6 +884,82 @@ export const STYLES = [
         body: `<LineChart data={${name}} x=${x} y=${metricAlias(m)} series=${dimAlias(ent)} yInverted=true yAxisTitle="${attrEsc(m.label || 'Posição')}"${refAttr(vb)}/>`,
       };
     },
+  },
+  {
+    // HALTERES (SPEC_halteres.md): quanto cada um mudou entre DOIS pontos. Duas
+    // formas, uma marca — A: 1 dimensão + 2 métricas (a ORDEM é o papel: início ·
+    // fim, como no graph.range); B: 2 dimensões, uma TEMPORAL, + 1 métrica (o
+    // menor período é o início, o maior é o fim; o pivô é no componente). Que as
+    // duas métricas da forma A tenham a mesma unidade, quem confere é o
+    // reportPlan: o vbDraft do requires() não carrega `fmt`.
+    id: 'graph.dumbbell',
+    label: 'Graph · halteres (antes × depois)',
+    question: 'quanto cada um MUDOU entre dois pontos (antes × depois, previsto × realizado)',
+    breaks: [
+      {
+        quando: 'passa de ~30 linhas — os halteres viram um pente',
+        use: 'tabular',
+        check: { classe: 'dado', medir: 'distinct', de: 'dimCategoria', op: '>', limite: 30 },
+      },
+      {
+        quando: 'há MAIS DE DOIS períodos no recorte — o halteres liga só o primeiro ao último e o meio do caminho some',
+        use: 'graph.line',
+        check: { classe: 'dado', medir: 'distinct', de: 'dimTemporal', op: '>', limite: 2, so: 'cruzamentoSimples' },
+      },
+      {
+        quando: 'há UM SÓ período no recorte — sem dois pontos não há mudança',
+        use: 'graph.bar',
+        check: { classe: 'dado', medir: 'distinct', de: 'dimTemporal', op: '=', limite: 1, so: 'cruzamentoSimples' },
+      },
+      {
+        quando: 'a pergunta é a POSIÇÃO no ranking, não o valor',
+        use: 'graph.bump',
+        naoVerificavel: 'depende da pergunta do leitor, não do dado',
+      },
+    ],
+    fallback: 'graph.bar',
+    planHint:
+      'Duas formas. (A) 1 dimensão + EXATAMENTE 2 métricas da MESMA unidade, na ordem INÍCIO · FIM (dotação · pago, previsto · realizado). (B) 2 dimensões — uma TEMPORAL e a entidade — + 1 métrica, com um FILTRO que deixe só os DOIS períodos comparados (ex.: ano em [2024, 2025]); o menor vira o início e o maior, o fim. As linhas saem ordenadas pela variação (maior ganho no topo); order pela dimensão mantém a ordem dela. Até ~30 entidades.',
+    queryCount: 1,
+    requires: (vb, source) => {
+      const ds = vb.dims || [];
+      const ms = vb.metrics || [];
+      const formaA = ds.length === 1 && ms.length === 2;
+      const formaB = ds.length === 2 && ms.length === 1 && ds.some((d) => isTemporalDim(d, source));
+      return need(
+        formaA || formaB,
+        'precisa de 1 dimensão + 2 métricas da mesma unidade (na ordem INÍCIO · FIM) OU de 2 dimensões (uma TEMPORAL: o menor e o maior período são início e fim) + 1 métrica'
+      );
+    },
+    compile: (ctx) =>
+      oneQuery(ctx, (vb, qn) => {
+        const ds = vb.dims || [];
+        const ms = vb.metrics || [];
+        const attrs = [`data={${qn}}`];
+        let ent;
+        let valorLabel;
+        if (ds.length === 2) {
+          const tempo = ds.find((d) => isTemporalDim(d, ctx.source)) || ds[0];
+          ent = ds.find((d) => d !== tempo);
+          const m = ms[0] || {};
+          attrs.push(`x=${dimAlias(ent)}`, `y=${metricAlias(m)}`, `series=${dimAlias(tempo)}`);
+          if (m.fmt) attrs.push(`yFmt=${m.fmt}`);
+          valorLabel = m.label;
+        } else {
+          ent = ds[0];
+          const [ini, fim] = ms;
+          attrs.push(`x=${dimAlias(ent)}`, `start=${metricAlias(ini)}`, `end=${metricAlias(fim)}`);
+          if (ini.label) attrs.push(`startLabel="${attrEsc(ini.label)}"`);
+          if (fim.label) attrs.push(`endLabel="${attrEsc(fim.label)}"`);
+          // um eixo, um formato: só quando as duas pontas o compartilham
+          if (ini.fmt && ini.fmt === fim.fmt) attrs.push(`yFmt=${ini.fmt}`);
+          // com 2 métricas o eixo de valor fica sem nome: a legenda nomeia as pontas
+        }
+        // Ordem própria só quando o bloco ordena pela ENTIDADE; senão, pela variação.
+        const nomesEnt = [dimAlias(ent), ent.dim, ent.column].filter(Boolean);
+        if ((vb.order || []).some((o) => nomesEnt.includes(o.by))) attrs.push('sort=query');
+        return `<DumbbellChart ${attrs.join(' ')}${axisTitleAttrs(vb, ent.label, valorLabel)}/>`;
+      }),
   },
   {
     id: 'graph.histogram',

@@ -84,7 +84,7 @@ describe('axisTitles: o compilador emite os rótulos do catálogo', () => {
   });
 
   it('a opção está no cardápio (BLOCK_OPTIONS) e a lista de estilos é fechada', () => {
-    expect(AXIS_TITLE_STYLES).toEqual(['graph.bar', 'graph.line', 'graph.range', 'graph.heatmap', 'group']);
+    expect(AXIS_TITLE_STYLES).toEqual(['graph.bar', 'graph.line', 'graph.range', 'graph.heatmap', 'graph.dumbbell', 'group']);
     expect(BLOCK_OPTIONS.some((o) => o.chave.startsWith('axisTitles'))).toBe(true);
   });
 });

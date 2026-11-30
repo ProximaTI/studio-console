@@ -71,7 +71,7 @@ function queryFalsa() {
 const buscas = [];
 const GEO = { type: 'FeatureCollection', features: [] };
 
-let svelte, echarts, RelationGraph, CollaborationGraph, ConnectionMap, Treemap, RangeChart, Repeat;
+let svelte, echarts, RelationGraph, CollaborationGraph, ConnectionMap, Treemap, RangeChart, DumbbellChart, Repeat;
 
 beforeAll(async () => {
   globalThis.ResizeObserver ??= class {
@@ -114,6 +114,7 @@ beforeAll(async () => {
   ConnectionMap = (await imp('ConnectionMap.svelte.js')).default;
   Treemap = (await imp('Treemap.svelte.js')).default;
   RangeChart = (await imp('RangeChart.svelte.js')).default;
+  DumbbellChart = (await imp('DumbbellChart.svelte.js')).default;
   Repeat = (await imp('Repeat.svelte.js')).default;
 });
 
@@ -127,7 +128,7 @@ const monta = (Comp, props) => {
 describe('compilação com o Svelte do Evidence', () => {
   it('todo porte compila sem erro e sem aviso', () => {
     expect(SVELTES.sort()).toEqual([
-      'CollaborationGraph.svelte', 'ConnectionMap.svelte', 'RangeChart.svelte', 'RelationGraph.svelte', 'Repeat.svelte', 'Treemap.svelte',
+      'CollaborationGraph.svelte', 'ConnectionMap.svelte', 'DumbbellChart.svelte', 'RangeChart.svelte', 'RelationGraph.svelte', 'Repeat.svelte', 'Treemap.svelte',
     ]);
     for (const f of SVELTES) {
       const r = compile(fs.readFileSync(path.join(PORTES, f), 'utf8'), { filename: f, generate: 'dom' });
@@ -156,11 +157,12 @@ describe('compilação com o Svelte do Evidence', () => {
   });
 
   it('Treemap, RangeChart e Repeat declaram, prop a prop, todo atributo do motor — e a lista cobre o que o motor lê', async () => {
-    const { TREEMAP_ATTRS, RANGE_ATTRS } = await import('../shared/chartOption.js');
+    const { TREEMAP_ATTRS, RANGE_ATTRS, DUMBBELL_ATTRS } = await import('../shared/chartOption.js');
     const { REPEAT_ATTRS } = await import('../shared/smallMultiples.js');
     const casos = [
       ['Treemap.svelte', TREEMAP_ATTRS, 'chartOption.js', 'buildTreemapOption'],
       ['RangeChart.svelte', RANGE_ATTRS, 'chartOption.js', 'buildRangeOption'],
+      ['DumbbellChart.svelte', DUMBBELL_ATTRS, 'chartOption.js', 'buildDumbbellOption'],
       ['Repeat.svelte', REPEAT_ATTRS, 'smallMultiples.js', 'repeatPlan'],
     ];
     for (const [arq, lista, modulo, fn] of casos) {
@@ -363,6 +365,24 @@ describe('Treemap.svelte e RangeChart.svelte montados', () => {
     expect(op.xAxis.data).toEqual(['Centro', 'Norte']);
     expect(op.series[0].type).toBe('custom');
     expect(op.series[0].data).toHaveLength(2);
+  });
+
+  it('DumbbellChart (forma B): pivô dos dois anos, maior ganho no topo, altura pelo número de linhas', async () => {
+    const antes = echarts.instancias.length;
+    const { alvo } = monta(DumbbellChart, {
+      data: consulta([
+        { unidade: 'Centro', ano: 2024, fat: 100 },
+        { unidade: 'Centro', ano: 2025, fat: 110 },
+        { unidade: 'Norte', ano: 2024, fat: 50 },
+        { unidade: 'Norte', ano: 2025, fat: 90 },
+      ]),
+      x: 'unidade', y: 'fat', series: 'ano', yFmt: 'brl',
+    });
+    await svelte.tick();
+    const op = echarts.instancias[antes].ultima();
+    expect(op.yAxis.data).toEqual(['Norte', 'Centro']);
+    expect(op.legend.data).toEqual(['2024', '2025']);
+    expect(alvo.querySelector('.studio-grafico').style.height).toBe('240px');
   });
 });
 

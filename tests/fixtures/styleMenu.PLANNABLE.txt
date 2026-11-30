@@ -6,6 +6,7 @@
     · a FAIXA onde os valores caem, não só a média .............. graph.range
     · a FORMA da distribuição de uma medida (onde os valores se concentram) . graph.histogram
     · quem SUBIU e quem CAIU no ranking entre períodos .......... graph.bump
+    · quanto cada um MUDOU entre dois pontos (antes × depois, previsto × realizado) . graph.dumbbell
     · cruzamento de 2+ dimensões ................................ group
     · número de cabeçalho, sem recorte .......................... freeform
     · distribuição geográfica por UF ............................ areamap
@@ -20,15 +21,16 @@
   o tamanho da bolha); graph.range precisa de 1 dimensão e EXATAMENTE 3 métricas, na ordem mínimo · centro
   · máximo (ex.: p25, mediana, p75); graph.histogram precisa de EXATAMENTE 1 métrica (a medida observada) e
   NENHUMA dimensão — as faixas já são o eixo; graph.bump precisa de 2 dimensões (uma TEMPORAL = eixo, outra
-  = quem é rankeado) e 1 métrica de POSIÇÃO (posicao(...) do catálogo); group precisa de ≥2 dimensões;
-  freeform precisa de ≥1 métrica; areamap precisa de 1 dimensão com coluna de UF (uf/sigla — marcada
-  mapa_uf no catálogo; região, município ou país NÃO servem) e ≥1 métrica; pointmap precisa de 1 dimensão
-  com coluna de UF (uf/sigla — marcada mapa_uf no catálogo; região, município ou país NÃO servem) e ≥1
-  métrica; graph.treemap precisa de 1 ou 2 dimensões (a 2ª aninha dentro da 1ª) e EXATAMENTE 1 métrica;
-  graph.sankey precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO, e 1 métrica (a largura do
-  fluxo); graph.network precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO, e 1 métrica (o peso
-  da ligação); nested configure a divisão pai/filho e o estilo do filho (precisa de ≥2 dimensões e ≥1
-  métrica).
+  = quem é rankeado) e 1 métrica de POSIÇÃO (posicao(...) do catálogo); graph.dumbbell precisa de 1
+  dimensão + 2 métricas da mesma unidade (na ordem INÍCIO · FIM) OU de 2 dimensões (uma TEMPORAL: o menor e
+  o maior período são início e fim) + 1 métrica; group precisa de ≥2 dimensões; freeform precisa de ≥1
+  métrica; areamap precisa de 1 dimensão com coluna de UF (uf/sigla — marcada mapa_uf no catálogo; região,
+  município ou país NÃO servem) e ≥1 métrica; pointmap precisa de 1 dimensão com coluna de UF (uf/sigla —
+  marcada mapa_uf no catálogo; região, município ou país NÃO servem) e ≥1 métrica; graph.treemap precisa de
+  1 ou 2 dimensões (a 2ª aninha dentro da 1ª) e EXATAMENTE 1 métrica; graph.sankey precisa de EXATAMENTE 2
+  dimensões, na ordem ORIGEM · DESTINO, e 1 métrica (a largura do fluxo); graph.network precisa de
+  EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO, e 1 métrica (o peso da ligação); nested configure a
+  divisão pai/filho e o estilo do filho (precisa de ≥2 dimensões e ≥1 métrica).
 - NÃO use: tabular quando a pergunta é comparação, não consulta — a tabela esconde a forma → use
   graph.bar; graph.bar quando há VÁRIAS observações por grupo — a barra, mesmo com barra de erro, esconde a
   dispersão → use graph.range; graph.bar quando passa de ~40 categorias E a pergunta é composição (quanto
@@ -38,7 +40,11 @@
   percebida, ela só ordena → use tabular; graph.range quando a pergunta é a FORMA da distribuição (bimodal?
   cauda?) — três números não a mostram → use graph.histogram; graph.histogram quando a comparação é ENTRE
   grupos — vários histogramas não cabem num eixo só → use graph.range; graph.bump quando só há UM período
-  no recorte — sem comparação não há movimento → use graph.bar; group quando passa de ~8 categorias na 2ª
+  no recorte — sem comparação não há movimento → use graph.bar; graph.dumbbell quando passa de ~30 linhas —
+  os halteres viram um pente → use tabular; graph.dumbbell quando há MAIS DE DOIS períodos no recorte — o
+  halteres liga só o primeiro ao último e o meio do caminho some → use graph.line; graph.dumbbell quando há
+  UM SÓ período no recorte — sem dois pontos não há mudança → use graph.bar; graph.dumbbell quando a
+  pergunta é a POSIÇÃO no ranking, não o valor → use graph.bump; group quando passa de ~8 categorias na 2ª
   dimensão — a pilha vira faixa ilegível → use tabular; group quando a pergunta é a magnitude de UMA série,
   não a composição → use graph.bar; areamap quando a métrica é CONTAGEM ABSOLUTA — o coroplético colore
   população e tamanho da UF, não a taxa → use pointmap; pointmap quando a métrica é taxa ou percentual — aí
@@ -66,20 +72,26 @@
 - graph.bump: 2 dimensões — uma TEMPORAL (eixo) e a entidade rankeada (uma linha cada) — e 1 métrica que
   seja uma POSIÇÃO declarada no catálogo (derivada posicao(m, nível)). Se o catálogo não tiver nenhuma, NÃO
   use este estilo e diga isso em warnings. Use bump: {top: 10} para cortar o topo.
+- graph.dumbbell: Duas formas. (A) 1 dimensão + EXATAMENTE 2 métricas da MESMA unidade, na ordem INÍCIO ·
+  FIM (dotação · pago, previsto · realizado). (B) 2 dimensões — uma TEMPORAL e a entidade — + 1 métrica,
+  com um FILTRO que deixe só os DOIS períodos comparados (ex.: ano em [2024, 2025]); o menor vira o início
+  e o maior, o fim. As linhas saem ordenadas pela variação (maior ganho no topo); order pela dimensão
+  mantém a ordem dela. Até ~30 entidades.
 - nested: declare AS DUAS dimensões em "dims" e repita os nomes em nested.parent (o que separa os
   painéis) e nested.child (o eixo dentro de cada painel). childStyle: tabular | graph.bar | graph.line. Use
   limitPerGroup ~6 e maxGroups ~12. Os painéis dividem a MESMA escala, então servem para comparar grupos.
 - OPÇÕES DE BLOCO (valem junto de qualquer estilo compatível; omitidas, a saída é a padrão):
-· order: [{by, dir}] [tabular | graph.bar | graph.bubble | graph.range | graph.bump | group | freeform |
-      areamap | pointmap | graph.treemap | graph.sankey | nested] — o padrão é ordenar pela 1ª métrica DESC
-      (top-N). "by" é uma métrica OU dimensão do próprio bloco. É o que faz um ranking sair crescente e um eixo
-      categórico sair na ordem natural em vez da ordem da contagem.
+· order: [{by, dir}] [tabular | graph.bar | graph.bubble | graph.range | graph.bump | graph.dumbbell |
+      group | freeform | areamap | pointmap | graph.treemap | graph.sankey | nested] — o padrão é ordenar pela
+      1ª métrica DESC (top-N). "by" é uma métrica OU dimensão do próprio bloco. É o que faz um ranking sair
+      crescente e um eixo categórico sair na ordem natural em vez da ordem da contagem.
 · orientation: horizontal [graph.bar | graph.histogram] — deita a marca. Use com rótulo de categoria
       LONGO (nome de instituição, periódico, editora, área) ou mais de ~12 categorias; num histograma, com mais
       de ~15 faixas.
-· axisTitles: true [graph.bar | graph.line | graph.range | group] — escreve nos eixos os rótulos do
-      catálogo: o da dimensão no eixo de categoria e o da métrica no eixo de valor (no mapa de calor, os das
-      duas dimensões). Com 2+ métricas o eixo de valor fica sem nome: a legenda já nomeia cada série.
+· axisTitles: true [graph.bar | graph.line | graph.range | graph.dumbbell | group] — escreve nos eixos os
+      rótulos do catálogo: o da dimensão no eixo de categoria e o da métrica no eixo de valor (no mapa de
+      calor, os das duas dimensões). Com 2+ métricas o eixo de valor fica sem nome: a legenda já nomeia cada
+      série.
 · reference: [{value|from, axis?, label?}] [graph.bar | graph.line | graph.bubble | graph.range |
       graph.bump | nested] — linha de corte ou FAIXA. Escalar vira linha; PAR vira faixa sombreada — value:
       [início, fim] ou from: [métrica, métrica]. O par são DOIS VALORES DIFERENTES que delimitam um trecho do

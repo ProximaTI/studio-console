@@ -73,6 +73,13 @@ function colunasDe(vb, de) {
       const t = dims.find((d) => isTemporalDim(d)) || dims[0]; // mesma escolha do compilador do bump
       return t ? [dimAlias(t)] : [];
     }
+    // A dimensão que NÃO é o tempo (a entidade). `dim0` não serve: no plano, a
+    // primeira dimensão pode ser o ano. Sem dimensão temporal, é a primeira.
+    if (x === 'dimCategoria') {
+      const t = dims.find((d) => isTemporalDim(d));
+      const c = (t && dims.find((d) => d !== t)) || dims[0];
+      return c ? [dimAlias(c)] : [];
+    }
     if (x === 'nestedParent') return (vb.nested?.parent || []).length ? [vb.nested.parent] : [];
     if (x === 'metric0') {
       const m = metricasPlotadas(vb)[0];

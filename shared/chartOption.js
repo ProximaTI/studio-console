@@ -665,6 +665,207 @@ export function buildRangeOption({ rows, attrs, palette, dark }) {
 
 
 // ---------------------------------------------------------------------------
+// HALTERES — quanto cada um mudou entre DOIS pontos (SPEC_halteres.md).
+//
+// Duas formas de entrada, uma marca:
+//   A) uma linha por entidade, com as colunas `start` e `end` (dotação × pago);
+//   B) uma linha por entidade × período (`y` + `series`): o MENOR período é o
+//      início e o MAIOR é o fim — o pivô é aqui porque os períodos são valores
+//      do dado, que o compilador não conhece.
+// Deitado: entidades no eixo vertical, ordenadas pela variação (maior ganho no
+// topo), salvo sort=query (o bloco ordenou pela dimensão). Lado ausente é
+// LACUNA: desenha só o ponto que existe, nunca zero.
+//
+// attrs: x (entidade), start, end (forma A) | y, series (forma B), startLabel,
+//   endLabel, yFmt, sort, title, xAxisTitle (entidades), yAxisTitle (valor), height.
+/** Atributos que o DumbbellChart lê — fonte única para o porte Svelte declarar as props. */
+export const DUMBBELL_ATTRS = ['x', 'start', 'end', 'y', 'series', 'startLabel', 'endLabel', 'yFmt', 'sort', 'title', 'xAxisTitle', 'yAxisTitle', 'height'];
+
+const numOuNaN = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
+// Ordem dos períodos: numérica quando dá (ano, Date), senão a do texto (ISO).
+const comparaTempo = (p, q) => {
+  const a = Number(p);
+  const b = Number(q);
+  if (Number.isFinite(a) && Number.isFinite(b)) return a - b;
+  return String(p) < String(q) ? -1 : String(p) > String(q) ? 1 : 0;
+};
+const rotuloTempo = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
+const completa = (l) => Number.isFinite(l.ini) && Number.isFinite(l.fim);
+
+/** Uma linha {cat, ini, fim} por entidade, já na ordem de desenho, e os rótulos das pontas. */
+export function dumbbellLinhas(rows, attrs) {
+  const a = attrs || {};
+  const ordem = [];
+  const porCat = new Map();
+  const linha = (cat) => {
+    if (!porCat.has(cat)) {
+      const l = { cat, ini: NaN, fim: NaN };
+      porCat.set(cat, l);
+      ordem.push(l);
+    }
+    return porCat.get(cat);
+  };
+  let startLabel = a.startLabel ? String(a.startLabel) : '';
+  let endLabel = a.endLabel ? String(a.endLabel) : '';
+  let periodos = 0;
+  if (a.series) {
+    const vistos = new Map();
+    for (const r of rows || []) {
+      const v = r[a.series];
+      if (v !== null && v !== undefined && !vistos.has(String(v))) vistos.set(String(v), v);
+    }
+    const ps = [...vistos.values()].sort(comparaTempo);
+    periodos = ps.length;
+    const kIni = ps.length ? String(ps[0]) : null;
+    const kFim = ps.length > 1 ? String(ps[ps.length - 1]) : null;
+    for (const r of rows || []) {
+      const k = String(r[a.series]);
+      if (k !== kIni && k !== kFim) continue; // períodos do meio: o aviso do build manda para graph.line
+      const l = linha(String(r[a.x]));
+      if (k === kIni) l.ini = numOuNaN(r[a.y]);
+      else l.fim = numOuNaN(r[a.y]);
+    }
+    startLabel = startLabel || (ps.length ? rotuloTempo(ps[0]) : 'início');
+    endLabel = endLabel || (ps.length > 1 ? rotuloTempo(ps[ps.length - 1]) : 'fim');
+  } else {
+    for (const r of rows || []) {
+      const l = linha(String(r[a.x]));
+      l.ini = numOuNaN(r[a.start]);
+      l.fim = numOuNaN(r[a.end]);
+    }
+    startLabel = startLabel || String(a.start || 'início');
+    endLabel = endLabel || String(a.end || 'fim');
+  }
+  // entidade sem nenhum dos dois lados não tem o que desenhar
+  const comDado = ordem.filter((l) => Number.isFinite(l.ini) || Number.isFinite(l.fim));
+  const linhas =
+    String(a.sort || '') === 'query'
+      ? comDado
+      : [
+          // sort é estável: empate mantém a ordem da query
+          ...comDado.filter(completa).sort((p, q) => q.fim - q.ini - (p.fim - p.ini)),
+          ...comDado.filter((l) => !completa(l)),
+        ];
+  return { linhas, startLabel, endLabel, periodos };
+}
+
+/** Altura que acomoda uma linha por entidade, a legenda e os nomes dos eixos. */
+export function dumbbellHeight(rows, attrs) {
+  const a = attrs || {};
+  if (a.height) return Number(a.height);
+  const n = dumbbellLinhas(rows || [], a).linhas.length;
+  return Math.max(240, 96 + n * 24) + (a.xAxisTitle ? 20 : 0) + (a.yAxisTitle ? 20 : 0);
+}
+
+function dumbbellTip(l, startLabel, endLabel, fmtVal) {
+  const linhas = [`<b>${l.cat}</b>`];
+  linhas.push(`${startLabel}: ${Number.isFinite(l.ini) ? `<b>${fmtVal(l.ini)}</b>` : 'sem dado'}`);
+  linhas.push(`${endLabel}: ${Number.isFinite(l.fim) ? `<b>${fmtVal(l.fim)}</b>` : 'sem dado'}`);
+  if (completa(l)) {
+    const d = l.fim - l.ini;
+    let v = `variação: <b>${d > 0 ? '+' : ''}${fmtVal(d)}</b>`;
+    // % só com base diferente de zero; sobre o módulo, para o sinal seguir a direção
+    if (l.ini !== 0) {
+      const pct = (d / Math.abs(l.ini)) * 100;
+      v += ` (${pct > 0 ? '+' : ''}${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)`;
+    }
+    linhas.push(v);
+  }
+  return linhas.join('<br/>');
+}
+
+export function buildDumbbellOption({ rows, attrs, palette, dark }) {
+  const a = attrs || {};
+  const txt = axisLabelColor(dark);
+  const cor = (palette && palette[0]) || '#1351b4';
+  const cinza = dark ? '#9ca3af' : '#8a8f98';
+  const haste = dark ? '#4b5563' : '#cfd4dc';
+  const yFmt = a.yFmt ? String(a.yFmt) : '';
+  const fmtVal = (v) => (yFmt ? formatNumber(Number(v), yFmt) : String(v));
+  const { linhas, startLabel, endLabel } = dumbbellLinhas(rows || [], a);
+  const porCat = new Map(linhas.map((l) => [l.cat, l]));
+  const valores = linhas.flatMap((l) => [l.ini, l.fim]).filter(Number.isFinite);
+  // '-' é o "vazio" do ECharts: mantém o ponto alinhado com a sua linha sem desenhá-lo
+  const pontos = (campo) => linhas.map((l) => (Number.isFinite(l[campo]) ? [l[campo], l.cat] : ['-', l.cat]));
+
+  return {
+    color: [cinza, cor],
+    backgroundColor: 'transparent',
+    title: a.title
+      ? { text: a.title, textStyle: { fontSize: 14, fontWeight: 600, color: dark ? '#e5e7eb' : '#1d1d20' } }
+      : undefined,
+    // a legenda É a leitura da direção: ○ início → ● fim
+    legend: { top: a.title ? 28 : 4, data: [startLabel, endLabel], textStyle: { color: txt } },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (ps) => {
+        const p = Array.isArray(ps) ? ps[0] : ps;
+        const l = p && porCat.get(String(p.axisValue ?? p.name));
+        return l ? dumbbellTip(l, startLabel, endLabel, fmtVal) : '';
+      },
+    },
+    grid: {
+      left: 8,
+      right: 32,
+      top: (a.title ? 44 : 16) + 24 + (a.xAxisTitle ? 20 : 0),
+      bottom: a.yAxisTitle ? 56 : 28,
+      containLabel: true,
+    },
+    // Como no Evidence, xAxisTitle nomeia o eixo da coluna x (as entidades) e
+    // yAxisTitle o do valor, mesmo deitado: quem troca os eixos de lugar é o motor.
+    yAxis: {
+      type: 'category',
+      inverse: true, // a 1ª linha (maior ganho) no topo
+      data: linhas.map((l) => l.cat),
+      name: a.xAxisTitle || undefined,
+      // Eixo invertido: o "início" é o topo. Em 'end' o nome caía embaixo, em
+      // cima dos números do eixo de valor. No topo, sobre a coluna de rótulos,
+      // como o cabeçalho de uma coluna de tabela (mesma regra da barra deitada).
+      ...(a.xAxisTitle ? { nameLocation: 'start', nameGap: 10, nameTextStyle: { align: 'right' } } : {}),
+      axisTick: { show: false },
+      axisLabel: { color: txt, formatter: (v) => encurta(String(v)) },
+    },
+    xAxis: {
+      type: 'value',
+      // Compara a POSIÇÃO de dois pontos, não o comprimento a partir da base:
+      // o zero não precisa estar no eixo (forçá-lo achataria as hastes).
+      scale: true,
+      name: a.yAxisTitle || undefined,
+      ...(a.yAxisTitle ? { nameLocation: 'middle', nameGap: 30 } : {}),
+      // Rótulo monetário é largo: com o passo padrão, "R$ 10 mil" encostava em
+      // "R$ 11 mil" numa coluna de ~580 px. Menos divisões; hideOverlap de reserva.
+      splitNumber: 4,
+      axisLabel: { color: txt, hideOverlap: true, formatter: compactAxisFormatter(yFmt, topoDoEixo(valores)) || (yFmt ? (v) => fmtVal(v) : undefined) },
+    },
+    series: [
+      {
+        type: 'custom',
+        name: 'variação',
+        silent: true,
+        z: 1,
+        encode: { x: [1, 2], y: 0 },
+        data: linhas.filter(completa).map((l) => [l.cat, l.ini, l.fim]),
+        renderItem: (params, api) => {
+          const p1 = api.coord([api.value(1), api.value(0)]);
+          const p2 = api.coord([api.value(2), api.value(0)]);
+          return { type: 'line', shape: { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1] }, style: { stroke: haste, lineWidth: 3 } };
+        },
+      },
+      {
+        type: 'scatter',
+        name: startLabel,
+        z: 3,
+        symbolSize: 11,
+        data: pontos('ini'),
+        itemStyle: { color: dark ? '#111827' : '#ffffff', borderColor: cinza, borderWidth: 2 },
+      },
+      { type: 'scatter', name: endLabel, z: 3, symbolSize: 11, data: pontos('fim'), itemStyle: { color: cor } },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
 // TREEMAP — composição: quanto cada parte representa do todo.
 //
 // Consome a MESMA tabela de contingência dos outros estilos: 1 dimensão (lista

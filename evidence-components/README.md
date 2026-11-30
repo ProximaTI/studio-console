@@ -15,6 +15,7 @@ não aceita componentes Svelte.
 | `ConnectionMap` | arcos entre pontos geográficos (mundo ou Brasil) | `mapOption.js` |
 | `Treemap` | composição em retângulos, 1 ou 2 níveis | `chartOption.js` + `smallMultiples.js` |
 | `RangeChart` | faixa (mínimo · centro · máximo) por categoria | `chartOption.js` + `smallMultiples.js` |
+| `DumbbellChart` | halteres: quanto cada um mudou entre dois pontos | `chartOption.js` + `smallMultiples.js` |
 | `Repeat` | pequenos múltiplos com escala comum, ou tabelas por grupo | `smallMultiples.js` + `chartOption.js` |
 
 ## Instalação
@@ -50,6 +51,8 @@ passa o texto do nome, não o resultado):
 <Treemap data={regiao_servico} x=regiao inner=servico y=faturamento yFmt=brl/>
 
 <RangeChart data={faixa_ticket} x=unidade low=ticket_p25 mid=ticket_mediana high=ticket_p75 yFmt=brl/>
+
+<DumbbellChart data={dois_anos} x=unidade y=faturamento series=ano yFmt=brl/>
 
 <Repeat data={multiplos} by="regiao" childStyle=graph.bar x=servico y=faturamento maxGroups=12/>
 ```

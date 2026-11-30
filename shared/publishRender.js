@@ -16,7 +16,7 @@
 //   getInput(name)             valor atual de um input
 //   setInput(name, value)      async: re-executa/re-renderiza (papel do bootstrap)
 import { formatNumber, cmpCell } from './format.js';
-import { alturaDosNomesDeEixo, buildChartOption, buildRangeOption, buildTreemapOption, buildSankeyOption, buildHeatmapOption, heatmapHeight } from './chartOption.js';
+import { alturaDosNomesDeEixo, buildChartOption, buildRangeOption, buildDumbbellOption, dumbbellHeight, buildTreemapOption, buildSankeyOption, buildHeatmapOption, heatmapHeight } from './chartOption.js';
 import { buildMapOption, buildAreaMapOption, buildPointMapOption } from './mapOption.js';
 import { chartPaletteOf, sequentialPaletteOf } from './designTokens.js';
 import {
@@ -458,6 +458,10 @@ export function createPublishRenderer(ctx) {
       // (Details fechado, aba inativa) muda de tamanho sem evento de janela.
       if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => desenha()).observe(canvas);
       else window.addEventListener('resize', desenha);
+      return;
+    }
+    if (name === 'DumbbellChart') {
+      chart(app, dumbbellHeight(rows, a)).setOption(buildDumbbellOption({ rows, attrs: a, palette, dark: ctx.theme && ctx.theme.mode === 'dark' }), true);
       return;
     }
     if (name === 'RangeChart') {

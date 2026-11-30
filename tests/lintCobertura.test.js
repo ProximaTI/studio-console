@@ -45,6 +45,7 @@ const FIXTURES = {
   'graph.heatmap': { dims: [d('unidade'), d('servico')], metrics: [m('v')] },
   'graph.range': { dims: [d('unidade')], metrics: [m('lo'), m('mid'), m('hi')] },
   'graph.bump': { dims: [d('ano'), d('unidade')], metrics: [m('pos')] },
+  'graph.dumbbell': { dims: [d('ano'), d('unidade')], metrics: [m('v')] },
   'graph.histogram': { dims: [], metrics: [m('v')] },
   nested: {
     dims: [d('unidade'), d('servico')],
