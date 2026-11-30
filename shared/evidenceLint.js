@@ -68,7 +68,7 @@ const RENDER_DIFF = {
     'o <PointMap> do Evidence espera LATITUDE e LONGITUDE por linha; o da console recebe a SIGLA da UF e resolve o centróide internamente. Mesmo nome, contrato diferente — a página não migra sem trocar as colunas',
   Tabs: 'a console empilha os painéis um abaixo do outro; no Evidence viram abas reais',
   Heatmap:
-    'o <Heatmap> da console lê a escala de refLine (a reference do bloco: valor = centro divergente, par = domínio da cor) e põe as colunas em diagonal (xSort=diagonal); o do Evidence usa colorScale, min e max e a ordem dos dados — no deploy, traduza a escala para colorScale/min/max',
+    'o <Heatmap> da console lê a escala de refLine (a reference do bloco: valor = centro divergente, par = domínio da cor) e põe as colunas em diagonal (xSort=diagonal); o do Evidence usa colorScale, min e max e a ordem dos dados — no deploy, traduza a escala para colorScale/min/max. As barras de total nas margens (margin=) não existem no Evidence: lá o mapa sai sem elas',
 };
 
 // Tags HTML comuns são válidas nos dois lados (markdown aceita HTML).

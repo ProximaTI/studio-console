@@ -111,6 +111,11 @@ const sql = compileCatalogSql({ catalog, hash: 'dev', metrics: ['faturamento'], 
   períodos — o pivô é no componente `<DumbbellChart>` (menor período = início, maior = fim). Deitado,
   ordenado pela variação; `order` pela entidade vira `sort=query`. Lado ausente é lacuna (um ponto
   só), nunca zero. Na forma B o `limit` do bloco corta linhas entidade×período, não entidades.
+- **`graph.heatmap` com barras nas margens** — uma 2ª métrica (opcional) vira o total de cada coluna
+  (em cima) e de cada linha (à direita): a cor mostra o perfil (taxa), a margem devolve o tamanho.
+  As barras SOMAM as células, então a 2ª métrica tem de ser `sum`/`count` não derivada — o `reportPlan`
+  recusa média, taxa e `count_distinct`. Compila para `margin=`/`marginFmt=`/`marginLabel=`; o
+  `<Heatmap>` do Evidence core não desenha as margens (o lint avisa).
 
 Config de bloco por estilo: `pivot`, `nested`, `distribution`, `bump` — atravessam
 `compileSemanticBlock` → marcador → absorção F6, todos pelo mesmo padrão.

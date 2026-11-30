@@ -793,12 +793,15 @@ export const STYLES = [
     ],
     fallback: 'tabular',
     planHint:
-      '2 dimensões — 1ª = LINHAS, 2ª = COLUNAS — e 1 métrica (a cor), de preferência uma taxa. Para taxa com ponto neutro (quociente locacional, razão), reference: [{value: 1, label: "média"}, {value: [0, 3], label: "satura em 3"}] — valor único = centro da escala divergente, par = domínio da cor. Sem reference, a escala é sequencial. As colunas saem em diagonal (cada uma na linha do seu máximo), salvo se a dimensão das colunas for temporal ou o bloco ordenar por ela.',
+      '2 dimensões — 1ª = LINHAS, 2ª = COLUNAS — e 1 métrica (a cor), de preferência uma marcada taxa: true no catálogo. Uma 2ª métrica, opcional, desenha BARRAS NAS MARGENS: o total de cada coluna em cima e o de cada linha à direita — o TAMANHO que a taxa esconde. As barras somam as células, então a 2ª métrica TEM de ser uma marcada somável: true; sem nenhuma somável, use 1 métrica só. Para taxa com ponto neutro (quociente locacional, razão), reference: [{value: 1, label: "média"}, {value: [0, 3], label: "satura em 3"}] — valor único = centro da escala divergente, par = domínio da cor. Sem reference, a escala é sequencial. As colunas saem em diagonal (cada uma na linha do seu máximo), salvo se a dimensão das colunas for temporal ou o bloco ordenar por ela.',
     queryCount: 1,
+    // 2ª métrica (opcional) = as barras das margens. A ORDEM é o papel, como no
+    // graph.range: a 1ª é a cor, a 2ª o total. Que ela seja aditiva, quem confere
+    // é o reportPlan (o vbDraft do requires() não carrega a agregação).
     requires: (vb) =>
       need(
-        (vb.dims || []).length === 2 && (vb.metrics || []).length === 1,
-        'precisa de EXATAMENTE 2 dimensões, na ordem LINHAS · COLUNAS, e 1 métrica (a cor)'
+        (vb.dims || []).length === 2 && [1, 2].includes((vb.metrics || []).length),
+        'precisa de EXATAMENTE 2 dimensões, na ordem LINHAS · COLUNAS, e 1 métrica (a cor) — mais uma, opcional, para as barras de total nas margens'
       ),
     compile: (ctx) =>
       oneQuery(ctx, (vb, qn) => {
@@ -812,6 +815,12 @@ export const STYLES = [
         const attrs = [`data={${qn}}`, `x=${dimAlias(coluna)}`, `y=${dimAlias(linha)}`, `value=${metricAlias(m)}`];
         if (m.fmt) attrs.push(`valueFmt=${m.fmt}`);
         if (!ordemPropria) attrs.push('xSort=diagonal');
+        const marg = (vb.metrics || [])[1];
+        if (marg) {
+          attrs.push(`margin=${metricAlias(marg)}`);
+          if (marg.fmt) attrs.push(`marginFmt=${marg.fmt}`);
+          if (marg.label) attrs.push(`marginLabel="${attrEsc(marg.label)}"`);
+        }
         // No mapa de calor os dois eixos são dimensões: colunas no x, linhas no y.
         return `<Heatmap ${attrs.join(' ')}${axisTitleAttrs(vb, coluna.label, linha.label)}${refAttr(vb)}/>`;
       }),

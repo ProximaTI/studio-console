@@ -3,7 +3,7 @@ import { usePreview } from '../markdown';
 import { buildHeatmapOption, heatmapHeight } from '../../../../shared/chartOption.js';
 import { chartPaletteOf } from '../../../../shared/designTokens.js';
 
-// <Heatmap data x y value valueFmt? refLine? xSort?/> — matriz linhas × colunas lida
+// <Heatmap data x y value valueFmt? refLine? xSort? margin? marginFmt? marginLabel?/> — matriz linhas × colunas lida
 // pela cor. Mesmo motor do 📦 e do ☁ (shared/chartOption.js).
 export default function Heatmap(props: any) {
   const { dataMap, errors, settings } = usePreview();

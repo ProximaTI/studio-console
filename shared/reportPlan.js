@@ -14,6 +14,7 @@ import {
   AXIS_TITLE_STYLES,
 } from './viewStyles.js';
 import { dimAliasOf, isRankMetric, MIN_BINS, MAX_BINS } from './semanticCompile.js';
+import { metricaSomavel } from './breakChecks.js';
 
 export const REPORT_LIMITS = { pages: 8, blocksPerPage: 8 };
 
@@ -199,6 +200,17 @@ export function validateReportPlan(plan, { catalog, factColumns } = {}) {
           err(
             bp + '.metrics',
             `no halteres as duas métricas são as pontas do mesmo eixo, e "${metrics[0]}" (${f0 || 'sem fmt'}) e "${metrics[1]}" (${f1 || 'sem fmt'}) têm unidades diferentes — escolha métricas da mesma unidade ou use "graph.bar"`,
+          );
+      }
+      // graph.heatmap com 2ª métrica: as barras das margens SOMAM as células. Só
+      // soma e contagem somam; taxa, média, mediana e contagem distinta (um autor
+      // em duas áreas contaria duas vezes) dariam um total que não existe.
+      if (b.style === 'graph.heatmap' && metrics.length === 2) {
+        const mm = mets[metrics[1]];
+        if (mm && !metricaSomavel(catalog, metrics[1]))
+          err(
+            bp + '.metrics[1]',
+            `as barras das margens somam "${metrics[1]}" pelas células, e ${mm.derived ? 'uma métrica derivada' : `a agregação ${mm.agg}`} não soma — use uma métrica de soma ou contagem (sum/count), ou tire a 2ª métrica`,
           );
       }
       if (b.style === 'graph.histogram') {

@@ -17,6 +17,7 @@ import {
   TABLE_STYLES,
 } from '../../shared/viewStyles.js';
 import { internalDims } from '../../shared/semanticCatalog.js';
+import { naturezaMetrica, metricaSomavel } from '../../shared/breakChecks.js';
 import { applyReport } from '../reportApply.js';
 import { callAgent } from './ai.js';
 
@@ -339,7 +340,7 @@ export const REPORT_PLAN_SCHEMA = {
 //   connectionmap/collabgraph — mapeiam PAPÉIS para colunas cruas da fonte
 //                  (lat/lon, origem/destino, nós/arestas), que não existem no
 //                  vocabulário do catálogo. Seguem no wizard manual.
-export const PLANNABLE = ['tabular', 'graph.bar', 'graph.line', 'graph.bubble', 'graph.range', 'graph.histogram', 'graph.bump', 'graph.dumbbell', 'group', 'freeform', 'areamap', 'pointmap', 'graph.treemap', 'graph.sankey', 'graph.network', 'nested'];
+export const PLANNABLE = ['tabular', 'graph.bar', 'graph.line', 'graph.bubble', 'graph.range', 'graph.histogram', 'graph.bump', 'graph.dumbbell', 'graph.heatmap', 'group', 'freeform', 'areamap', 'pointmap', 'graph.treemap', 'graph.sankey', 'graph.network', 'nested'];
 
 /** Resumo do catálogo p/ o prompt (labels + grounding F4 + hierarquias). */
 export function catalogSummary(catalog) {
@@ -353,7 +354,17 @@ export function catalogSummary(catalog) {
     model: catalog.model,
     label: catalog.label,
     ...(catalog.description ? { descrição: catalog.description } : {}),
-    metrics: Object.fromEntries(Object.entries(catalog.metrics || {}).map(([n, m]) => [n, enrich(n, m)])),
+    // taxa: a cor de um mapa de calor (perfil, não tamanho); somável: a única que
+    // pode ir às barras das margens. Mesmas regras do breakChecks e do reportPlan.
+    metrics: Object.fromEntries(
+      Object.entries(catalog.metrics || {}).map(([n, m]) => [
+        n,
+        enrich(n, m, {
+          ...(naturezaMetrica(catalog, n) === 'intensiva' ? { taxa: true } : {}),
+          ...(metricaSomavel(catalog, n) ? { somável: true } : {}),
+        }),
+      ])
+    ),
     dimensions: Object.fromEntries(
       Object.entries(catalog.dimensions || {}).map(([n, d]) => [
         n,

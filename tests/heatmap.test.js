@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { buildHeatmapOption, heatmapHeight, corNaEscala, HEATMAP_DIVERGENTE } from '../shared/chartOption.js';
+import { buildHeatmapOption, heatmapHeight, heatmapMargens, corNaEscala, HEATMAP_DIVERGENTE } from '../shared/chartOption.js';
+import { validateReportPlan } from '../shared/reportPlan.js';
+import { loadCatalogs } from '../server/semantic.js';
 import { styleById, compileViewblock, REFERENCE_STYLES } from '../shared/viewStyles.js';
 import { lintEvidenceCompat } from '../shared/evidenceLint.js';
 
@@ -114,5 +116,79 @@ describe('graph.heatmap no registro', () => {
   it('o lint aceita o <Heatmap> e avisa a diferença de escala para o Evidence', () => {
     const achados = lintEvidenceCompat('```sql q\nselect 1 as a\n```\n\n<Heatmap data={q} x=a y=a value=a/>\n');
     expect(achados.filter((x) => x.level === 'error')).toEqual([]);
+  });
+});
+
+// Barras nas margens: a 2ª métrica do bloco vira o total de cada coluna (em cima)
+// e de cada linha (à direita). A cor mostra o perfil; a margem, o tamanho.
+describe('mapa de calor com barras nas margens', () => {
+  const comArtigos = [
+    { sede: 'A', area: 'Física', lq: 4, artigos: 40 },
+    { sede: 'A', area: 'Letras', lq: 0.2, artigos: 2 },
+    { sede: 'B', area: 'Física', lq: 0.5, artigos: 10 },
+    { sede: 'B', area: 'Letras', lq: 2.5, artigos: null }, // nulo não conta
+  ];
+  const am = (extra = {}) => attrs({ margin: 'artigos', marginFmt: 'num0', marginLabel: 'Artigos', ...extra });
+
+  it('totais somam as células, por linha e por coluna', () => {
+    const { porLinha, porColuna } = heatmapMargens(comArtigos, am());
+    expect(Object.fromEntries(porLinha)).toEqual({ A: 42, B: 10 });
+    expect(Object.fromEntries(porColuna)).toEqual({ Física: 50, Letras: 2 });
+  });
+
+  it('três grades alinhadas: a de cima com a mesma borda esquerda da matriz, e as barras na ordem dos eixos', () => {
+    const o = buildHeatmapOption({ rows: comArtigos, attrs: am() });
+    expect(o.grid).toHaveLength(3);
+    expect(o.grid[1].left).toBe(o.grid[0].left);
+    expect(o.grid[1].right).toBe(o.grid[0].right);
+    expect(o.grid[2].top).toBe(o.grid[0].top);
+    const [, colunas, linhas] = o.series;
+    expect(o.xAxis[1].data).toEqual(o.xAxis[0].data);
+    expect(colunas.data).toEqual(o.xAxis[0].data.map((x) => ({ Física: 50, Letras: 2 })[x]));
+    expect(linhas.data).toEqual([42, 10]); // A, B — a ordem das linhas da matriz
+    expect(o.visualMap.seriesIndex).toBe(0); // a escala de cor não pinta as barras
+    expect(o.tooltip.formatter({ seriesIndex: 2, dataIndex: 0, value: 42 })).toBe('A<br/>Artigos: <b>42</b>');
+    expect(o.graphic.some((g) => g.style.text === 'Total · Artigos')).toBe(true);
+  });
+
+  it('sem margin, a opção é a de sempre (uma grade); com margin, a altura cresce', () => {
+    const sem = buildHeatmapOption({ rows, attrs: attrs() });
+    expect(Array.isArray(sem.grid)).toBe(false);
+    expect(sem.series).toHaveLength(1);
+    expect(heatmapHeight(comArtigos, am())).toBeGreaterThan(heatmapHeight(comArtigos, attrs()));
+  });
+});
+
+describe('graph.heatmap com 2ª métrica no registro e no plano', () => {
+  const SOURCE = { name: 'f', columns: [] };
+  const d = (n) => ({ dim: n, alias: n, column: n });
+  const v = (metrics) => ({
+    v: 1, id: 'vb_h', source: { kind: 'semantic', name: 'm' }, queries: [{ name: 'vb_h', sql: null }],
+    dims: [d('sede'), d('area')], metrics, params: [], style: 'graph.heatmap', children: [],
+  });
+
+  it('aceita 1 ou 2 métricas; a 2ª vira margin/marginFmt/marginLabel', () => {
+    const s = styleById('graph.heatmap');
+    const duas = v([{ name: 'lq', alias: 'lq', fmt: 'num2' }, { name: 'artigos', alias: 'artigos', fmt: 'num0', label: 'Artigos' }]);
+    expect(s.requires(duas, SOURCE).ok).toBe(true);
+    expect(s.requires(v([{ alias: 'a' }, { alias: 'b' }, { alias: 'c' }]), SOURCE).ok).toBe(false);
+    const out = compileViewblock(duas, { vb: duas, source: SOURCE, baseSql: 'select 1' });
+    expect(out).toContain('<Heatmap data={vb_h} x=area y=sede value=lq valueFmt=num2 xSort=diagonal margin=artigos marginFmt=num0 marginLabel="Artigos"/>');
+  });
+
+  it('reportPlan: a margem tem de ser soma ou contagem', () => {
+    const CAT = loadCatalogs('exemplo').find((m) => m.model === 'comissoes').catalog;
+    const plano = (metrics) => ({
+      version: 1, title: 't', purpose: 'p', visibility: 'public', catalog: 'comissoes', globalParams: [], warnings: [],
+      pages: [{ path: 'p.md', title: 'P', blocks: [{ metrics, dims: [{ dim: 'unidade' }, { dim: 'servico' }], filters: [], style: 'graph.heatmap' }] }],
+    });
+    expect(validateReportPlan(plano(['ticket_medio', 'faturamento']), { catalog: CAT })).toEqual([]);
+    const media = validateReportPlan(plano(['faturamento', 'ticket_medio']), { catalog: CAT });
+    expect(media.map((e) => e.path)).toContain('pages[0].blocks[0].metrics[1]');
+    expect(media.map((e) => e.message).join(' ')).toMatch(/agregação avg não soma/);
+    const distinta = validateReportPlan(plano(['ticket_medio', 'atendimentos']), { catalog: CAT });
+    expect(distinta.map((e) => e.message).join(' ')).toMatch(/count_distinct não soma/);
+    const derivada = validateReportPlan(plano(['ticket_medio', 'faturamento_acum']), { catalog: CAT });
+    expect(derivada.map((e) => e.message).join(' ')).toMatch(/derivada não soma/);
   });
 });

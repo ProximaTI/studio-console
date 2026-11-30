@@ -1046,7 +1046,118 @@ export function heatmapHeight(rows, attrs) {
   const rotulo = xs.length > 12 ? Math.min(220, 6.5 * Math.max(0, ...xs.map((x) => x.length))) : 30;
   // os nomes dos eixos ocupam uma faixa própria, em cima e embaixo da matriz
   const nomes = (a.yAxisTitle ? HEATMAP_NOME_Y : 0) + (a.xAxisTitle ? HEATMAP_NOME_X : 0);
-  return Math.max(240, 60 + ys.length * celula + rotulo) + nomes;
+  const margens = a.margin ? HEATMAP_MARGEM_TOPO + HEATMAP_MARGEM_GAP : 0;
+  return Math.max(240, 60 + ys.length * celula + rotulo) + nomes + margens;
+}
+
+// BARRAS NAS MARGENS (attr `margin`, a 2ª métrica do bloco): o total de cada
+// coluna em cima da matriz e o de cada linha à direita. Resolvem o defeito do
+// mapa de calor — a cor mostra o PERFIL (uma taxa) e esconde o TAMANHO de cada
+// linha e coluna; a margem devolve o tamanho sem misturar as duas leituras.
+// Os totais são SOMAS das células, então a métrica da margem tem de ser aditiva
+// (sum/count) — quem confere é o reportPlan, que tem o catálogo.
+const HEATMAP_MARGEM_TOPO = 64; // altura das barras das colunas
+const HEATMAP_MARGEM_GAP = 6;
+const HEATMAP_MARGEM_DIR = 72; // largura das barras das linhas
+const HEATMAP_MARGEM_ROTULO = 52; // folga à direita para o número da barra
+
+/** Totais da margem por linha e por coluna (soma das células; nulo não conta). */
+export function heatmapMargens(rows, attrs) {
+  const a = attrs || {};
+  const porLinha = new Map();
+  const porColuna = new Map();
+  for (const r of rows || []) {
+    const v = Number(r[a.margin]);
+    if (r[a.margin] === null || r[a.margin] === undefined || !Number.isFinite(v)) continue;
+    const y = String(r[a.y] ?? '');
+    const x = String(r[a.x] ?? '');
+    porLinha.set(y, (porLinha.get(y) || 0) + v);
+    porColuna.set(x, (porColuna.get(x) || 0) + v);
+  }
+  return { porLinha, porColuna };
+}
+
+/**
+ * Acrescenta as duas grades das margens à opção do mapa de calor. Com três
+ * grades a matriz não pode usar containLabel (as barras de cima precisam da
+ * MESMA borda esquerda que ela): as folgas dos rótulos são estimadas e os
+ * rótulos das linhas cortados com reticência na largura reservada.
+ */
+function comMargens(opcao, { rows, a, xs, ys, txt, dark }) {
+  const { porLinha, porColuna } = heatmapMargens(rows, a);
+  const mf = a.marginFmt ? String(a.marginFmt) : '';
+  const fmtM = (v) => (mf ? formatNumber(Number(v), mf) : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 }));
+  const totLin = ys.map((y) => porLinha.get(y) ?? 0);
+  const totCol = xs.map((x) => porColuna.get(x) ?? 0);
+  const compacto = compactAxisFormatter(mf, topoDoEixo([...totLin, ...totCol])) || fmtM;
+  const pxLinha = ys.length > 40 ? 5.4 : 6.4; // ≈ px por caractere na fonte dos rótulos das linhas
+  const esquerda = 16 + Math.min(240, Math.ceil(pxLinha * Math.max(1, ...ys.map((y) => y.length))));
+  const rot = opcao.xAxis.axisLabel.rotate;
+  const maiorX = Math.max(1, ...xs.map((x) => x.length));
+  const embaixo = (rot === 90 ? Math.min(220, 6 * maiorX) : rot ? Math.min(160, 3.3 * maiorX + 16) : 24) + 8 + (a.xAxisTitle ? HEATMAP_NOME_X : 0);
+  const topoBarras = opcao.grid.top;
+  const topoMatriz = topoBarras + HEATMAP_MARGEM_TOPO + HEATMAP_MARGEM_GAP;
+  const direita = 8 + HEATMAP_MARGEM_ROTULO + HEATMAP_MARGEM_DIR + HEATMAP_MARGEM_GAP;
+  const cinza = dark ? '#6b7280' : '#aab3bf';
+  const comNumero = (n) => n <= 30;
+  const graphic = (opcao.graphic || []).map((g) =>
+    // o nome das linhas fica logo acima dos rótulos delas, agora abaixo das barras de cima
+    a.yAxisTitle && g.style && g.style.text === String(a.yAxisTitle) ? { ...g, top: topoMatriz - 18 } : g,
+  );
+  // cabeçalho da coluna de totais: diz o que as barras somam
+  graphic.push({
+    type: 'text',
+    right: 8,
+    top: topoMatriz - 18,
+    style: { text: a.marginLabel ? `Total · ${a.marginLabel}` : 'Total', fill: txt, fontSize: 11, width: HEATMAP_MARGEM_DIR + HEATMAP_MARGEM_ROTULO, overflow: 'truncate', align: 'right' },
+  });
+  const tipMargem = (nome, v) => `${nome}<br/>${a.marginLabel || 'Total'}: <b>${fmtM(v)}</b>`;
+  return {
+    ...opcao,
+    tooltip: {
+      formatter: (p) =>
+        p.seriesIndex === 0 ? opcao.tooltip.formatter(p) : p.seriesIndex === 1 ? tipMargem(xs[p.dataIndex], p.value) : tipMargem(ys[p.dataIndex], p.value),
+    },
+    graphic,
+    // sem seriesIndex o visualMap pinta (e esconde, fora do domínio) as barras também
+    visualMap: { ...opcao.visualMap, seriesIndex: 0 },
+    grid: [
+      { left: esquerda, right: direita, top: topoMatriz, bottom: embaixo },
+      { left: esquerda, right: direita, top: topoBarras, height: HEATMAP_MARGEM_TOPO },
+      { right: 8 + HEATMAP_MARGEM_ROTULO, width: HEATMAP_MARGEM_DIR, top: topoMatriz, bottom: embaixo },
+    ],
+    xAxis: [
+      { ...opcao.xAxis, gridIndex: 0 },
+      { type: 'category', gridIndex: 1, data: xs, show: false },
+      { type: 'value', gridIndex: 2, show: false, min: 0 },
+    ],
+    yAxis: [
+      { ...opcao.yAxis, gridIndex: 0, axisLabel: { ...opcao.yAxis.axisLabel, width: esquerda - 16, overflow: 'truncate' } },
+      { type: 'value', gridIndex: 1, show: false, min: 0 },
+      { type: 'category', gridIndex: 2, data: ys, inverse: true, show: false },
+    ],
+    series: [
+      { ...opcao.series[0], xAxisIndex: 0, yAxisIndex: 0 },
+      {
+        type: 'bar',
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        data: totCol,
+        barCategoryGap: '20%',
+        itemStyle: { color: cinza },
+        label: comNumero(xs.length) ? { show: true, position: 'top', fontSize: 9, color: txt, formatter: (p) => compacto(p.value) } : { show: false },
+      },
+      {
+        type: 'bar',
+        xAxisIndex: 2,
+        yAxisIndex: 2,
+        data: totLin,
+        barCategoryGap: '20%',
+        itemStyle: { color: cinza },
+        label: comNumero(ys.length) ? { show: true, position: 'right', fontSize: 9, color: txt, formatter: (p) => compacto(p.value) } : { show: false },
+      },
+    ],
+  };
 }
 
 export function buildHeatmapOption({ rows, attrs, palette, dark }) {
@@ -1089,7 +1200,7 @@ export function buildHeatmapOption({ rows, attrs, palette, dark }) {
     });
   const muitasCol = xs.length > 12;
   const comRotuloNaCelula = xs.length * ys.length <= 150;
-  return {
+  const opcao = {
     backgroundColor: 'transparent',
     title: a.title ? { text: a.title, textStyle: { fontSize: 14, fontWeight: 600, color: dark ? '#e5e7eb' : '#1d1d20' } } : undefined,
     tooltip: {
@@ -1153,6 +1264,7 @@ export function buildHeatmapOption({ rows, attrs, palette, dark }) {
       },
     ],
   };
+  return a.margin ? comMargens(opcao, { rows, a, xs, ys, txt, dark }) : opcao;
 }
 
 // ---------------------------------------------------------------------------

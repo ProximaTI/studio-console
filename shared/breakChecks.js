@@ -55,6 +55,18 @@ export function naturezaMetrica(catalog, nome, _visitados = new Set()) {
   return naturezas.length === 1 ? naturezas[0] : null;
 }
 
+/**
+ * A métrica SOMA entre células? Só soma e contagem simples, não derivadas: a
+ * soma de taxas, médias ou medianas não é o total de nada, e a contagem
+ * distinta conta duas vezes quem aparece em duas células (um autor em duas
+ * áreas). Regra única do mapa de calor com margens: o reportPlan a aplica e o
+ * resumo do catálogo a mostra ao agente (`somável`).
+ */
+export function metricaSomavel(catalog, nome) {
+  const m = catalog?.metrics?.[nome];
+  return !!m && !m.derived && (m.agg === 'sum' || m.agg === 'count');
+}
+
 /** Métricas que viram marca: as do bloco menos as que só alimentam referência (`reference[].from`). */
 export function metricasPlotadas(vb) {
   const soRef = new Set((vb.reference || []).flatMap((r) => (Array.isArray(r.from) ? r.from : [r.from])).filter(Boolean));

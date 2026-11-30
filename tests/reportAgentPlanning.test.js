@@ -129,6 +129,22 @@ describe('planSchema com catálogo: nomes como lista fechada', () => {
   });
 });
 
+describe('o agente sabe qual métrica serve à cor e qual às margens do mapa de calor', () => {
+  it('taxa: true nas intensivas; somável: true só em sum/count não derivados', () => {
+    const ms = catalogSummary(CAT).metrics;
+    expect(ms.ticket_medio).toMatchObject({ taxa: true });
+    expect(ms.margem_comissao).toMatchObject({ taxa: true });
+    expect(ms.faturamento).toMatchObject({ somável: true });
+    expect(ms.faturamento.taxa).toBeUndefined();
+    expect(ms.atendimentos['somável']).toBeUndefined(); // count_distinct não soma entre células
+    expect(ms.faturamento_acum['somável']).toBeUndefined(); // derivada
+    expect(ms.ticket_medio['somável']).toBeUndefined();
+  });
+  it('o mapa de calor está no cardápio, com a regra das margens no menu', () => {
+    expect(planSystemPrompt(CAT, { allowParameter: false })).toMatch(/graph\.heatmap: [\s\S]*?somável: true/);
+  });
+});
+
 describe('o agente sabe quais dimensões vão para o mapa', () => {
   it('catalogSummary marca mapa_uf pelo mesmo critério do validador', () => {
     const dims = catalogSummary(CAT).dimensions;
