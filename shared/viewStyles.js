@@ -167,7 +167,10 @@ export const TABLE_STYLES = ['tabular', 'group'];
 export const ORDER_IGNORED_STYLES = ['pivot', 'graph.histogram', 'graph.line', 'graph.network'];
 
 /** Estilos que desenham linha de referência (`reference`). */
-export const REFERENCE_STYLES = ['graph.bar', 'graph.line', 'graph.bubble', 'graph.range', 'graph.heatmap'];
+// graph.bump entrou em 28/10/2026: o ano de quebra de carga (2025 do capes-bi) precisa
+// aparecer marcado também no gráfico de posições — só literal em x, sem `from`.
+// nested idem: a mesma marca em TODOS os painéis (literal; `from` leria uma métrica por grupo).
+export const REFERENCE_STYLES = ['graph.bar', 'graph.line', 'graph.bubble', 'graph.range', 'graph.heatmap', 'graph.bump', 'nested'];
 /**
  * Onde `from` (ler o valor de uma coluna) é aceito: só nos estilos cujo corpo
  * filtra a métrica de referência para fora das séries. Em bubble e range a
@@ -186,6 +189,15 @@ export const REFERENCE_FROM_STYLES = ['graph.bar', 'graph.line'];
 export const ORIENTATION_STYLES = ['graph.bar', 'graph.histogram'];
 
 /**
+ * Estilos que aceitam `axisTitles`: os que têm eixo de categoria e eixo de valor
+ * (ou dois de categoria, no mapa de calor) e não nomeavam nenhum. Bolha, bump e
+ * histograma já nomeiam os seus sem pedir — ali o eixo sem nome não se lê.
+ * No `group` a opção só age no cruzamento que vira gráfico; na tabela o
+ * cabeçalho da coluna já é o rótulo.
+ */
+export const AXIS_TITLE_STYLES = ['graph.bar', 'graph.line', 'graph.range', 'graph.heatmap', 'group'];
+
+/**
  * Opções de bloco que ATRAVESSAM estilos. Ficam aqui, e não no prompt, pelo
  * mesmo motivo de `question`/`breaks`/`planHint`: escritas à mão no prompt elas
  * drifitam, e quem planeja um relatório sem vê-las produz sempre a mesma página.
@@ -202,6 +214,11 @@ export const BLOCK_OPTIONS = [
     chave: 'orientation: horizontal',
     onde: (ids) => ids.filter((i) => ORIENTATION_STYLES.includes(i)).join(' | '),
     oQue: 'deita a marca. Use com rótulo de categoria LONGO (nome de instituição, periódico, editora, área) ou mais de ~12 categorias; num histograma, com mais de ~15 faixas.',
+  },
+  {
+    chave: 'axisTitles: true',
+    onde: (ids) => ids.filter((i) => AXIS_TITLE_STYLES.includes(i)).join(' | '),
+    oQue: 'escreve nos eixos os rótulos do catálogo: o da dimensão no eixo de categoria e o da métrica no eixo de valor (no mapa de calor, os das duas dimensões). Com 2+ métricas o eixo de valor fica sem nome: a legenda já nomeia cada série.',
   },
   {
     chave: 'reference: [{value|from, axis?, label?}]',
@@ -278,7 +295,22 @@ function grupoEmpilhado(vb, qname) {
   const tipo = vb.stack === 'percent' ? 'stacked100' : 'stacked';
   // Em 100% o eixo é porcentagem calculada no cliente, não a unidade da métrica.
   const yFmt = vb.stack !== 'percent' && m.fmt ? ` yFmt=${m.fmt}` : '';
-  return `<BarChart data={${qname}} x=${dimAlias(vb.dims[0])} y=${metricAlias(m)} series=${dimAlias(vb.dims[1])} type=${tipo}${yFmt}/>`;
+  // ...e o nome do eixo diz isso: "Acessos (%)", e não "Acessos".
+  const nomeY = m.label ? (vb.stack === 'percent' ? `${m.label} (%)` : m.label) : '';
+  const eixos = axisTitleAttrs(vb, vb.dims[0]?.label, nomeY);
+  return `<BarChart data={${qname}} x=${dimAlias(vb.dims[0])} y=${metricAlias(m)} series=${dimAlias(vb.dims[1])} type=${tipo}${yFmt}${eixos}/>`;
+}
+
+/**
+ * Atributos `xAxisTitle`/`yAxisTitle` a partir de `vb.axisTitles`. Como no
+ * Evidence, "x" é o eixo da coluna `x` do componente (a categoria) e "y" o da
+ * coluna `y` (o valor), também quando a marca está deitada: quem troca os eixos
+ * de lugar é o motor. Rótulo ausente no catálogo não vira atributo — eixo com o
+ * nome cru da coluna é pior do que eixo sem nome.
+ */
+function axisTitleAttrs(vb, xLabel, yLabel) {
+  if (vb.axisTitles !== true) return '';
+  return (xLabel ? ` xAxisTitle="${attrEsc(xLabel)}"` : '') + (yLabel ? ` yAxisTitle="${attrEsc(yLabel)}"` : '');
 }
 
 function chartBody(tag, vb, qname) {
@@ -293,7 +325,10 @@ function chartBody(tag, vb, qname) {
   const fmts = [...new Set(ms.map((m) => m.fmt || ''))];
   const yFmt = fmts.length === 1 && fmts[0] ? ` yFmt=${fmts[0]}` : '';
   const labels = ms.some((m) => m.label) ? ` seriesLabels={${JSON.stringify(ms.map((m) => m.label || metricAlias(m)))}}` : '';
-  return `<${tag} data={${qname}} x=${x} y=${y}${yFmt}${labels}${swapAttr(vb)}${refAttr(vb)}/>`;
+  // Eixo de valor: só com UMA métrica há um nome para ele. Com várias, cada
+  // série tem o seu na legenda, e escolher um deles para o eixo seria errado.
+  const eixos = axisTitleAttrs(vb, vb.dims[0]?.label, ms.length === 1 ? ms[0].label : '');
+  return `<${tag} data={${qname}} x=${x} y=${y}${yFmt}${labels}${eixos}${swapAttr(vb)}${refAttr(vb)}/>`;
 }
 
 // recusas de princípio ------------------------------------------------------
@@ -777,7 +812,8 @@ export const STYLES = [
         const attrs = [`data={${qn}}`, `x=${dimAlias(coluna)}`, `y=${dimAlias(linha)}`, `value=${metricAlias(m)}`];
         if (m.fmt) attrs.push(`valueFmt=${m.fmt}`);
         if (!ordemPropria) attrs.push('xSort=diagonal');
-        return `<Heatmap ${attrs.join(' ')}${refAttr(vb)}/>`;
+        // No mapa de calor os dois eixos são dimensões: colunas no x, linhas no y.
+        return `<Heatmap ${attrs.join(' ')}${axisTitleAttrs(vb, coluna.label, linha.label)}${refAttr(vb)}/>`;
       }),
   },
   {
@@ -802,7 +838,9 @@ export const STYLES = [
       oneQuery(ctx, (vb, qn) => {
         const [lo, mid, hi] = (vb.metrics || []).map(metricAlias);
         const fmt = (vb.metrics || [])[1]?.fmt;
-        return `<RangeChart data={${qn}} x=${dimAlias(vb.dims[0])} low=${lo} mid=${mid} high=${hi}${fmt ? ` yFmt=${fmt}` : ''}${refAttr(vb)}/>`;
+        // O eixo de valor leva o nome do CENTRO: é a medida que a faixa cerca.
+        const eixos = axisTitleAttrs(vb, vb.dims[0]?.label, (vb.metrics || [])[1]?.label);
+        return `<RangeChart data={${qn}} x=${dimAlias(vb.dims[0])} low=${lo} mid=${mid} high=${hi}${fmt ? ` yFmt=${fmt}` : ''}${eixos}${refAttr(vb)}/>`;
       }),
   },
   {
@@ -843,7 +881,7 @@ export const STYLES = [
       const sql = `select * from (\n${ctx.baseSql}\n) t\norder by ${q(x)}`;
       return {
         queries: [{ name, sql }],
-        body: `<LineChart data={${name}} x=${x} y=${metricAlias(m)} series=${dimAlias(ent)} yInverted=true yAxisTitle="${attrEsc(m.label || 'Posição')}"/>`,
+        body: `<LineChart data={${name}} x=${x} y=${metricAlias(m)} series=${dimAlias(ent)} yInverted=true yAxisTitle="${attrEsc(m.label || 'Posição')}"${refAttr(vb)}/>`,
       };
     },
   },
@@ -931,7 +969,8 @@ export const STYLES = [
         `maxGroups=${Number(n.maxGroups) || 50}`,
         ...(fmt ? [`yFmt=${fmt}`] : []),
       ].join(' ');
-      return { queries: [{ name, sql }], body: `<Repeat ${attrs}/>` };
+      // Referência literal repetida em cada painel (ano de quebra, faixa nomeada).
+      return { queries: [{ name, sql }], body: `<Repeat ${attrs}${refAttr(vb)}/>` };
     },
   },
   {

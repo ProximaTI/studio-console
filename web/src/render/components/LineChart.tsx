@@ -1,6 +1,6 @@
 import ReactECharts from 'echarts-for-react';
 import { usePreview } from '../markdown';
-import { buildChartOption } from '../../../../shared/chartOption.js';
+import { alturaDosNomesDeEixo, buildChartOption } from '../../../../shared/chartOption.js';
 import { chartPaletteOf } from '../../../../shared/designTokens.js';
 
 export default function LineChart(props: any) {
@@ -14,5 +14,5 @@ export default function LineChart(props: any) {
     palette: chartPaletteOf(settings?.theme),
     dark: settings?.theme?.mode === 'dark',
   });
-  return <ReactECharts option={option} style={{ height: 320 }} notMerge />;
+  return <ReactECharts option={option} style={{ height: 320 + alturaDosNomesDeEixo(props) }} notMerge />;
 }

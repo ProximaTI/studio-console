@@ -27,6 +27,7 @@
   export let mid = undefined;
   export let high = undefined;
   export let yFmt = undefined;
+  export let xAxisTitle = undefined;
   export let yAxisTitle = undefined;
   export let title = undefined;
   export let refLine = undefined;
@@ -41,7 +42,7 @@
 
   $: opcao = buildRangeOption({
     rows: linhas,
-    attrs: { x, low, mid, high, yFmt, yAxisTitle, title, refLine },
+    attrs: { x, low, mid, high, yFmt, xAxisTitle, yAxisTitle, title, refLine },
     palette,
     dark: false,
   });

@@ -49,7 +49,7 @@ export default function Repeat(props: any) {
               </tbody>
             </table>
           ) : (
-            <GroupChart rows={g.rows} x={props.x} y={props.y} yFmt={props.yFmt} line={plano.kind === 'line'} domain={plano.domain} />
+            <GroupChart rows={g.rows} x={props.x} y={props.y} yFmt={props.yFmt} refLine={props.refLine} line={plano.kind === 'line'} domain={plano.domain} />
           )}
         </div>
       ))}
@@ -62,6 +62,7 @@ function GroupChart({
   x,
   y,
   yFmt,
+  refLine,
   line,
   domain,
 }: {
@@ -69,6 +70,7 @@ function GroupChart({
   x: string;
   y: string;
   yFmt?: string;
+  refLine?: any;
   line: boolean;
   domain: { min: number; max: number } | null;
 }) {
@@ -81,7 +83,7 @@ function GroupChart({
       buildChartOption({
         kind: line ? 'line' : 'bar',
         rows,
-        attrs: { x, y, yFmt },
+        attrs: { x, y, yFmt, refLine },
         palette: chartPaletteOf(settings?.theme),
         dark: settings?.theme?.mode === 'dark',
         yDomain: domain,
@@ -93,6 +95,6 @@ function GroupChart({
       window.removeEventListener('resize', onResize);
       chart.dispose();
     };
-  }, [rows, x, y, yFmt, line, settings, domain]);
+  }, [rows, x, y, yFmt, refLine, line, settings, domain]);
   return <div ref={el} style={{ height: PANEL_HEIGHT, width: '100%' }} />;
 }

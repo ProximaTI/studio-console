@@ -9,7 +9,7 @@
 //   seriesLabels={["A","B"]} (rótulos das séries de y, na ordem — a legenda
 //   deixa de mostrar o nome cru da coluna),
 //   refLine={[{axis,value|from,label}]} (linhas de corte — ver refsOf).
-import { formatNumber } from './format.js';
+import { formatNumber, compactAxisFormatter } from './format.js';
 import { contrastRatio } from './designTokens.js';
 import { niceCeil } from './smallMultiples.js';
 
@@ -109,13 +109,19 @@ function markAreaOf(refs, { swap, catData, txt }) {
 }
 
 /** markLine do ECharts a partir das referências já resolvidas. */
-function markLineOf(refs, { swap, catData, txt, fmtVal }) {
+function markLineOf(refs, { swap, catData, txt, fmtVal, rank }) {
   const data = refs.map((r) => {
     const chave = eixoDe(r, swap);
+    // No bump os nomes das entidades ficam à direita da última coluna, onde a
+    // marca vertical de um ano de quebra costuma cair: o rótulo dela sai na
+    // horizontal, acima do gráfico, alinhado pela direita na linha.
+    const noBump = rank && r.axis === 'x' && !swap;
     return {
       [chave]: posDe(r, r.value, catData),
       name: r.label || undefined,
-      label: { show: !!r.label, formatter: r.label, color: txt, position: r.axis === 'y' ? 'insideEndTop' : 'insideEndTop' },
+      label: noBump
+        ? { show: !!r.label, formatter: r.label, color: txt, position: 'start', rotate: 0, align: 'right', distance: 6 } // eixo invertido: o início da linha vertical é o TOPO
+        : { show: !!r.label, formatter: r.label, color: txt, position: 'insideEndTop' },
     };
   });
   return {
@@ -152,6 +158,102 @@ function axisLabelColor(dark) {
   return dark ? '#cfd3dc' : '#4b5563';
 }
 
+/**
+ * Topo de um eixo de VALOR para escolher a unidade compacta dos ticks
+ * (compactAxisFormatter): o maior valor absoluto entre os dados e as marcas que o
+ * eixo precisa alcançar, arredondado como o teto do eixo (niceCeil) — dado de
+ * 999 mil cai num eixo que vai a 1 mi, e o rótulo do topo tem de dizer "1 mi".
+ */
+function topoDoEixo(valores) {
+  const abs = valores.map(Number).filter(Number.isFinite).map(Math.abs);
+  return abs.length ? niceCeil(Math.max(...abs)) : 0;
+}
+
+/** Barra empilhada: o eixo alcança a SOMA da coluna (positivos e negativos à parte), não cada série. */
+function somasEmpilhadas(series) {
+  const n = Math.max(0, ...series.map((s) => (s.data || []).length));
+  const out = [];
+  for (let c = 0; c < n; c++) {
+    let pos = 0;
+    let neg = 0;
+    for (const s of series) {
+      const v = Number(s.data[c]);
+      if (Number.isFinite(v)) v >= 0 ? (pos += v) : (neg += v);
+    }
+    out.push(pos, neg);
+  }
+  return out;
+}
+
+/**
+ * Folga entre o eixo de categoria e o NOME dele quando os rótulos estão inclinados
+ * a 30°: o nome tem de ficar abaixo do rótulo mais comprido, e o ECharts 5 não
+ * afasta um do outro sozinho. Estimativa: ≈6,2 px por caractere a 12 px; a 30° o
+ * rótulo desce metade da largura, mais a altura da linha. Teto de 150 px.
+ */
+export function folgaSobInclinados(rotulos) {
+  const maior = Math.max(0, ...rotulos.map((r) => String(r ?? '').length));
+  return Math.min(150, Math.round(3.1 * maior) + 26);
+}
+
+/**
+ * Altura a MAIS (px) que um BarChart/LineChart pede quando os eixos têm nome: a
+ * mesma que a grade reserva para eles em buildChartOption. Sem isso o nome sairia
+ * da área das barras — num gráfico em pé de 320 px, com legenda e rótulo
+ * inclinado, sobravam 75 px para o dado. Histograma (contiguous) e bump
+ * (yInverted) já tinham nome de eixo e a altura deles não muda.
+ */
+export function alturaDosNomesDeEixo(attrs) {
+  const a = attrs || {};
+  if (String(a.contiguous) === 'true' || String(a.yInverted) === 'true') return 0;
+  const swap = String(a.swapXY) === 'true';
+  // em pé: nome do valor no topo (24) e da categoria embaixo (16, o que a grade
+  // cresce); deitado: categoria no topo (20) e valor embaixo (16)
+  return (a.yAxisTitle ? (swap ? 16 : 24) : 0) + (a.xAxisTitle ? (swap ? 20 : 16) : 0);
+}
+
+/** Valores que as referências de um eixo marcam (linha = valor, faixa = as duas pontas). */
+const valoresDasRefs = (refs, eixo) => refs.filter((r) => r.axis === eixo).flatMap((r) => (r.faixa ? [r.de, r.ate] : [r.value]));
+
+/** Luminância relativa (WCAG) de uma cor #rrggbb; NaN se não for hex. */
+function luminancia(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return NaN;
+  const c = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+/**
+ * Cores para LINHAS: a paleta é pensada para barras e áreas, onde um tom claro
+ * (#adcdff) funciona como superfície; num traço de 2px sobre fundo branco ele
+ * some — a 2ª série da história "pesa-menos" (28/10/2026) era quase invisível.
+ * Mantém a ordem da paleta, mas manda para o fim os tons sem contraste com o
+ * fundo (claros demais no claro, escuros demais no escuro). Exportada para teste.
+ */
+export function lineColorsOf(palette, dark) {
+  const p = Array.isArray(palette) ? palette : [];
+  const fraco = (c) => {
+    const l = luminancia(c);
+    return Number.isNaN(l) ? false : dark ? l < 0.06 : l > 0.35;
+  };
+  return [...p.filter((c) => !fraco(c)), ...p.filter((c) => fraco(c))];
+}
+
+/** Nome de entidade para a ponta da linha do bump: até 44 caracteres (cabe "Universidade Federal do Rio Grande do Sul"), com reticência. */
+export function encurta(nome, max = 44) {
+  const s = String(nome || '');
+  return s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s;
+}
+
+// Pista de série além da cor (traço + marcador), para a legenda e para quem não
+// distingue os tons: a 1ª série é contínua com círculo, a 2ª tracejada com
+// quadrado, a 3ª pontilhada com triângulo…
+const TRACOS = ['solid', 'dashed', 'dotted'];
+const MARCADORES = ['circle', 'rect', 'triangle', 'diamond', 'roundRect', 'pin'];
+export function pistaDeSerie(i) {
+  return { symbol: MARCADORES[i % MARCADORES.length], symbolSize: 7, lineStyle: { width: 2, type: TRACOS[i % TRACOS.length] } };
+}
+
 /** Até quantos pontos a bolha escreve o nome de cada um ao lado (ver o scatter). */
 export const BUBBLE_LABEL_MAX = 30;
 
@@ -172,7 +274,12 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
   // Empilhado em 100%: to100 já devolve 0–100, então o número NÃO passa por
   // formatNumber (dividiria de novo) — leva o sinal de % direto. Sem isto o
   // eixo mostrava "80" sem dizer 80 de quê.
-  const fmtVal = pct100 ? (v) => String(Number(v)).replace('.', ',') + '%' : (v) => (yFmt ? formatNumber(Number(v), yFmt) : v);
+  // Sem fmt (métricas de formatos diferentes no mesmo eixo, ou métrica sem fmt) o eixo
+  // saía no padrão do ECharts — "250,000", em inglês. O padrão aqui é o pt-BR do
+  // formatNumber (milhar com ponto, até 2 casas); valor não numérico passa como está.
+  const fmtVal = pct100
+    ? (v) => String(Number(v)).replace('.', ',') + '%'
+    : (v) => (yFmt ? formatNumber(Number(v), yFmt) : Number.isFinite(Number(v)) && v !== '' && v !== null ? formatNumber(Number(v)) : v);
   const temFmt = pct100 || !!yFmt;
   const labels = labelsOf(a.seriesLabels);
 
@@ -182,15 +289,24 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
   // Mais de 8 categorias em pé: o rótulo inclina 30°, e o da PRIMEIRA barra passa
   // da borda esquerda do gráfico ("Estados Unidos" saía cortado) — a grade passa
   // a conter os rótulos, como já faz com a barra deitada.
-  const inclina = !swap && !contiguous && rows.length > 8;
+  // Rótulo de até 4 caracteres (ano) não precisa inclinar: se faltar espaço, o ECharts pula rótulos.
+  const rotulosCurtos = rows.every((r) => String(r[x] ?? '').length <= 4);
+  const inclina = !swap && !contiguous && rows.length > 8 && !rotulosCurtos;
+  // Barra deitada (fora do histograma): o nome do eixo de categoria vai ao TOPO
+  // do eixo, alinhado à direita, em cima da coluna de rótulos — como o cabeçalho
+  // de uma coluna de tabela. Ao lado dos rótulos ele precisaria de uma folga do
+  // tamanho do maior nome de instituição, que ninguém sabe de antemão.
+  const nomeNoTopo = swap && !contiguous && !!a.xAxisTitle;
   const catAxis = {
     type: 'category',
     name: a.xAxisTitle || undefined,
-    nameLocation: a.xAxisTitle ? 'middle' : undefined,
+    nameLocation: a.xAxisTitle ? (nomeNoTopo ? 'end' : 'middle') : undefined,
     // Deitado o eixo de categoria vira o Y e o nome fica DO LADO dos rótulos,
     // que num histograma são intervalos formatados e longos: 30px encostaria o
-    // nome neles. A folga grande vale só nesse caso.
-    nameGap: a.xAxisTitle ? (swap ? 96 : 30) : undefined,
+    // nome neles. A folga grande vale só nesse caso. Em pé, com rótulo inclinado,
+    // o nome desce para baixo do rótulo mais comprido.
+    nameGap: a.xAxisTitle ? (nomeNoTopo ? 10 : swap ? 96 : inclina ? folgaSobInclinados(rows.map((r) => r[x])) : 30) : undefined,
+    ...(nomeNoTopo ? { nameTextStyle: { align: 'right' } } : {}),
     data: rows.map((r) => r[x]),
     axisLabel: { color: txt, rotate: inclina ? 30 : 0 },
     axisTick: contiguous ? { alignWithLabel: true } : undefined,
@@ -213,7 +329,19 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
     interval: rankAxis && rankMax <= 12 ? 1 : undefined,
     minInterval: rankAxis ? 1 : undefined,
     name: a.yAxisTitle || undefined,
-    axisLabel: { color: txt, formatter: temFmt ? (v) => fmtVal(v) : undefined },
+    // Eixo invertido: o "fim" do eixo é embaixo, e o título caía sobre os anos.
+    // No bump ele vai ao início (o topo, onde está o 1º lugar). Fora dele as chaves
+    // não podem existir: `undefined` explícito apaga o padrão do ECharts, e o título
+    // cai no MEIO do eixo, em cima dos números.
+    ...(rankAxis ? { nameLocation: 'start', nameGap: 12 } : {}),
+    // Deitado, o eixo de valor é o de baixo: o nome vai ao MEIO dele, sob os
+    // números. No "fim" (o padrão) ele sairia pela borda direita do gráfico.
+    ...(!rankAxis && swap && a.yAxisTitle ? { nameLocation: 'middle', nameGap: 30 } : {}),
+    // Em pé, o nome fica no topo do eixo. Centrado no eixo (o padrão) metade dele
+    // passa da borda esquerda assim que tem mais de ~18 caracteres ("Acessos a
+    // texto completo" saía cortado): começa junto da borda e segue para a direita.
+    ...(!rankAxis && !swap && a.yAxisTitle ? { nameTextStyle: { align: 'left', padding: [0, 0, 0, -44] } } : {}),
+    axisLabel: { color: txt, formatter: (v) => fmtVal(v) },
     // pct100 já tem domínio próprio (0–100) e vence o compartilhado.
     // Num eixo de posição o piso é 1: não existe "lugar zero".
     min: rankAxis ? 1 : !pct100 && yDomain ? yDomain.min : alcance.min,
@@ -262,16 +390,29 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
     const cats = [...new Set(rows.map((r) => r[x]))];
     const groups = {};
     for (const r of rows) (groups[r[a.series]] = groups[r[a.series]] || {})[r[x]] = Number(r[yCol]);
-    series = Object.entries(groups).map(([name, byCat]) => ({
+    series = Object.entries(groups).map(([name, byCat], i) => ({
       name,
       type: kind,
       stack: stacked ? 'total' : undefined,
-      smooth: kind === 'line' && !rankAxis,
+      // Linha RETA entre os pontos: a curva suave inventa valores entre os anos e
+      // arredonda picos (2020) que a prosa nomeia. Só o bump segue com a sua.
+      smooth: false,
       // Bump: sem dado no período a linha se INTERROMPE. Zero seria "caiu para
       // a posição 0", que não existe.
       data: cats.map((c) => (rankAxis ? byCat[c] ?? null : byCat[c] ?? 0)),
-      symbolSize: rankAxis ? 7 : undefined,
-      lineStyle: rankAxis ? { width: 2.5 } : undefined,
+      ...(kind === 'line' && !rankAxis ? pistaDeSerie(i) : {}),
+      // Bump: o nome da entidade vai na PONTA da linha, não numa legenda — com dez
+      // ou mais nomes longos a legenda ocupava três linhas e caía sobre o gráfico,
+      // e ainda obrigava o leitor a casar cor com nome. labelLayout afasta rótulos
+      // de linhas que terminam na mesma posição.
+      ...(rankAxis
+        ? {
+            symbolSize: 7,
+            lineStyle: { width: 2.5 },
+            endLabel: { show: true, formatter: (p) => encurta(p.seriesName), color: txt, fontSize: 11, distance: 10 },
+            labelLayout: { moveOverlap: 'shiftY' },
+          }
+        : {}),
       connectNulls: rankAxis ? false : undefined,
     }));
     catAxis.data = cats;
@@ -282,11 +423,14 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
       name: labels[i] || col,
       type: kind,
       stack: stacked ? 'total' : undefined,
-      smooth: kind === 'line' && !rankAxis,
+      smooth: false,
+      ...(kind === 'line' && !rankAxis ? pistaDeSerie(i) : {}),
       areaStyle: kind === 'line' && !rankAxis && ys.length === 1 ? { opacity: 0.12 } : undefined,
       barCategoryGap: contiguous ? 0 : undefined,
       itemStyle: kind === 'bar' && !swap && !contiguous ? { borderRadius: [3, 3, 0, 0] } : undefined,
-      data: rows.map((r) => Number(r[col])),
+      // NULL fica sem ponto, e a linha se interrompe: Number(null) daria 0, e um período
+      // sem dado viraria "caiu a zero".
+      data: rows.map((r) => (r[col] === null || r[col] === undefined ? null : Number(r[col]))),
     }));
     if (pct100) to100(series, rows.length);
   }
@@ -301,15 +445,35 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
   if (refs.length && series.length)
     series[0] = {
       ...series[0],
-      ...(linhas.length ? { markLine: markLineOf(linhas, { swap, catData, txt, fmtVal }) } : {}),
+      ...(linhas.length ? { markLine: markLineOf(linhas, { swap, catData, txt, fmtVal, rank: rankAxis }) } : {}),
       ...(faixas.length ? { markArea: markAreaOf(faixas, { swap, catData, txt }) } : {}),
     };
+
+  // Ticks do eixo de valor em notação compacta ("R$ 50 mi") quando o fmt e a
+  // escala pedem — só o EIXO: tooltip e markLine seguem com fmtVal inteiro.
+  // Posição (bump) e 100% têm escala própria e ficam de fora.
+  if (!pct100 && !rankAxis) {
+    const dados =
+      kind === 'scatter'
+        ? series.flatMap((s) => s.data.map((d) => d.value[1]))
+        : stacked
+          ? somasEmpilhadas(series)
+          : series.flatMap((s) => s.data);
+    const extras = [...valoresDasRefs(refs, 'y'), ...(yDomain ? [yDomain.min, yDomain.max] : [])];
+    const compacto = compactAxisFormatter(yFmt, topoDoEixo([...dados, ...extras]));
+    if (compacto) valAxis.axisLabel = { ...valAxis.axisLabel, formatter: compacto };
+  }
 
   // Bolha: o X também é eixo de VALOR e recebe fmt e título próprios (xFmt,
   // xAxisTitle), como o Y recebe yFmt/yAxisTitle. Sem isso os eixos saíam crus
   // (0,1…0,7, sem nome) enquanto a legenda já trazia o rótulo do país.
   const xFmt = a.xFmt ? String(a.xFmt) : '';
-  const fmtX = (v) => (xFmt ? formatNumber(Number(v), xFmt) : v);
+  // Mesmo padrão pt-BR do eixo de valor quando a métrica do X não tem fmt.
+  const fmtX = (v) => (xFmt ? formatNumber(Number(v), xFmt) : Number.isFinite(Number(v)) && v !== '' && v !== null ? formatNumber(Number(v)) : v);
+  const compactoX =
+    kind === 'scatter'
+      ? compactAxisFormatter(xFmt, topoDoEixo([...series.flatMap((s) => s.data.map((d) => d.value[0])), ...valoresDasRefs(refs, 'x')]))
+      : null;
   const xAxis =
     kind === 'scatter'
       ? {
@@ -317,7 +481,7 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
           name: a.xAxisTitle || undefined,
           nameLocation: a.xAxisTitle ? 'middle' : undefined,
           nameGap: a.xAxisTitle ? 30 : undefined,
-          axisLabel: { color: txt, formatter: xFmt ? (v) => fmtX(v) : undefined },
+          axisLabel: { color: txt, formatter: compactoX || ((v) => fmtX(v)) },
           // na bolha 'x' também é eixo de valor: a referência nele também o alcança
           ...alcanceDasRefs(refs, 'x'),
         }
@@ -325,10 +489,16 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
         ? valAxis
         : catAxis;
   const yAxis = kind === 'scatter' ? { ...valAxis, max: alcance.max } : swap ? catAxis : valAxis;
-  const showLegend = series.length > 1;
+  const showLegend = series.length > 1 && !rankAxis;
+  // Margem direita do bump: cabe o maior nome encurtado (≈6,5 px por caractere a 11 px).
+  const maiorNome = rankAxis ? Math.max(0, ...series.map((s) => encurta(String(s.name || '')).length)) : 0;
+  const margemNomes = rankAxis ? Math.min(300, 24 + Math.round(6.5 * maiorNome)) : 0;
 
   return {
-    color: palette,
+    // Linhas comuns: ordem com contraste. No bump a identificação vem do nome na ponta,
+    // e a variedade da paleta (tons claros inclusive) distingue mais linhas do que
+    // quatro azuis-marinho em sequência.
+    color: kind === 'line' && !rankAxis ? lineColorsOf(palette, dark) : palette,
     backgroundColor: 'transparent',
     title: a.title
       ? { text: a.title, textStyle: { fontSize: 14, fontWeight: 600, color: dark ? '#e5e7eb' : '#1d1d20' } }
@@ -336,15 +506,25 @@ export function buildChartOption({ kind, rows, attrs, palette, dark, yDomain }) 
     tooltip:
       kind === 'scatter'
         ? { trigger: 'item', formatter: (p) => bubbleTip(p, a, fmtX, fmtVal) }
-        : { trigger: 'axis', valueFormatter: temFmt ? (v) => fmtVal(v) : undefined },
+        : { trigger: 'axis', valueFormatter: (v) => fmtVal(v) },
     legend: showLegend ? { top: a.title ? 28 : 4, textStyle: { color: txt } } : undefined,
     grid: {
       // Deitado, o espaço que o título do eixo pede é à ESQUERDA (junto dos
       // rótulos de categoria), não embaixo.
-      left: swap ? (a.xAxisTitle ? 168 : 140) : 56,
-      right: rotulos ? 88 : 16,
-      top: (a.title ? 44 : 16) + (showLegend ? 24 : 0),
-      bottom: !swap && a.xAxisTitle ? 64 : 48,
+      left: swap ? (a.xAxisTitle && !nomeNoTopo ? 168 : 140) : 56,
+      // Deitado, o último rótulo do eixo de valor ("150 mi") passa do fim da grade.
+      right: rotulos ? 88 : rankAxis ? margemNomes : swap ? 32 : 16,
+      // O título do eixo vertical fica no topo do eixo (no bump, no 1º lugar): sem
+      // espaço reservado ele saía do quadro, e a bolha ficava sem nome no Y. No bump,
+      // também o rótulo horizontal de uma marca de ano fica acima do 1º lugar.
+      top:
+        (a.title ? 44 : 16) +
+        (showLegend ? 24 : 0) +
+        (a.yAxisTitle && !swap ? 24 : 0) +
+        (nomeNoTopo ? 20 : 0) +
+        (rankAxis && linhas.some((r) => r.axis === 'x') ? 18 : 0),
+      // O nome do eixo de BAIXO pede espaço: o da categoria em pé, o do valor deitado.
+      bottom: (!swap && a.xAxisTitle) || (swap && a.yAxisTitle && !rankAxis) ? 64 : 48,
       containLabel: swap || inclina,
     },
     xAxis,
@@ -386,9 +566,9 @@ function to100(series, nCats) {
 // Cada categoria vira uma haste do mínimo ao máximo, com tampas nas pontas e um
 // ponto no centro. Uma marca por categoria, não três.
 //
-// attrs: x (categoria), low, mid, high (colunas), yFmt, title, yAxisTitle.
+// attrs: x (categoria), low, mid, high (colunas), yFmt, title, xAxisTitle, yAxisTitle.
 /** Atributos que o RangeChart lê — fonte única para o porte Svelte declarar as props. */
-export const RANGE_ATTRS = ['x', 'low', 'mid', 'high', 'yFmt', 'yAxisTitle', 'title', 'refLine'];
+export const RANGE_ATTRS = ['x', 'low', 'mid', 'high', 'yFmt', 'xAxisTitle', 'yAxisTitle', 'title', 'refLine'];
 
 export function buildRangeOption({ rows, attrs, palette, dark }) {
   const a = attrs || {};
@@ -417,16 +597,33 @@ export function buildRangeOption({ rows, attrs, palette, dark }) {
         return `${cat}<br/>máximo: <b>${fmtVal(hi)}</b><br/>centro: <b>${fmtVal(mid)}</b><br/>mínimo: <b>${fmtVal(lo)}</b>`;
       },
     },
-    grid: { left: 56, right: 16, top: a.title ? 44 : 16, bottom: 48 },
+    // Mesmas regras do BarChart em pé: o nome do eixo de valor no topo, começando
+    // na borda esquerda, e o da categoria embaixo, sob os rótulos (inclinados ou não).
+    grid: {
+      left: 56,
+      right: 16,
+      top: (a.title ? 44 : 16) + (a.yAxisTitle ? 24 : 0),
+      bottom: a.xAxisTitle ? (data.length > 8 ? folgaSobInclinados(data.map((d) => d[0])) + 22 : 64) : 48,
+    },
     xAxis: {
       type: 'category',
+      name: a.xAxisTitle || undefined,
+      nameLocation: a.xAxisTitle ? 'middle' : undefined,
+      nameGap: a.xAxisTitle ? (data.length > 8 ? folgaSobInclinados(data.map((d) => d[0])) : 30) : undefined,
       data: data.map((d) => d[0]),
       axisLabel: { color: txt, rotate: data.length > 8 ? 30 : 0 },
     },
     yAxis: {
       type: 'value',
       name: a.yAxisTitle || undefined,
-      axisLabel: { color: txt, formatter: yFmt ? (v) => fmtVal(v) : undefined },
+      ...(a.yAxisTitle ? { nameTextStyle: { align: 'left', padding: [0, 0, 0, -44] } } : {}),
+      // mesma notação compacta do BarChart/LineChart; o tooltip segue inteiro
+      axisLabel: {
+        color: txt,
+        formatter:
+          compactAxisFormatter(yFmt, topoDoEixo([...data.flatMap((d) => d.slice(1)), ...valoresDasRefs(refsOf(a.refLine, rows || []), 'y')])) ||
+          (yFmt ? (v) => fmtVal(v) : undefined),
+      },
       ...alcanceDasRefs(refsOf(a.refLine, rows || []), 'y'),
     },
     series: [
@@ -634,6 +831,11 @@ function heatmapEixos(rows, a) {
   return { xs, ys };
 }
 
+// Faixas que os nomes dos eixos ocupam no mapa de calor (px): o das linhas em
+// cima da coluna de rótulos, o das colunas embaixo da matriz.
+const HEATMAP_NOME_Y = 16;
+const HEATMAP_NOME_X = 24;
+
 /** Altura que acomoda as linhas, os rótulos deitados das colunas e a legenda. */
 export function heatmapHeight(rows, attrs) {
   const a = attrs || {};
@@ -641,7 +843,9 @@ export function heatmapHeight(rows, attrs) {
   const { xs, ys } = heatmapEixos(rows || [], a);
   const celula = ys.length > 40 ? 12 : 18;
   const rotulo = xs.length > 12 ? Math.min(220, 6.5 * Math.max(0, ...xs.map((x) => x.length))) : 30;
-  return Math.max(240, 60 + ys.length * celula + rotulo);
+  // os nomes dos eixos ocupam uma faixa própria, em cima e embaixo da matriz
+  const nomes = (a.yAxisTitle ? HEATMAP_NOME_Y : 0) + (a.xAxisTitle ? HEATMAP_NOME_X : 0);
+  return Math.max(240, 60 + ys.length * celula + rotulo) + nomes;
 }
 
 export function buildHeatmapOption({ rows, attrs, palette, dark }) {
@@ -690,7 +894,13 @@ export function buildHeatmapOption({ rows, attrs, palette, dark }) {
     tooltip: {
       formatter: (p) => `${ys[p.value[1]]} · ${xs[p.value[0]]}<br/><b>${fmtV(p.data.real)}</b>`,
     },
-    grid: { left: 8, right: 16, top: a.title ? 64 : 40, bottom: 8, containLabel: true },
+    grid: {
+      left: 8,
+      right: 16,
+      top: (a.title ? 64 : 40) + (a.yAxisTitle ? HEATMAP_NOME_Y : 0),
+      bottom: 8 + (a.xAxisTitle ? HEATMAP_NOME_X : 0),
+      containLabel: true,
+    },
     xAxis: {
       type: 'category',
       data: xs,
@@ -720,9 +930,18 @@ export function buildHeatmapOption({ rows, attrs, palette, dark }) {
       textStyle: { color: txt, fontSize: 11 },
       inRange: { color: amostras },
     },
-    graphic: centro
-      ? [{ type: 'text', right: 16, top: a.title ? 32 : 6, style: { text: `branco = ${centro.label || fmtV(centro.value)} (${fmtV(centro.value)})`, fill: txt, fontSize: 11 } }]
-      : undefined,
+    // Os nomes dos eixos são texto solto, e não `name` do eixo: os rótulos das
+    // colunas podem estar a 90° e ter qualquer comprimento, e a grade (containLabel)
+    // já os mantém acima da faixa reservada embaixo. O nome das linhas fica em cima
+    // da coluna de rótulos, como cabeçalho; o das colunas, centrado sob a matriz.
+    graphic: (() => {
+      const g = [];
+      if (centro)
+        g.push({ type: 'text', right: 16, top: a.title ? 32 : 6, style: { text: `branco = ${centro.label || fmtV(centro.value)} (${fmtV(centro.value)})`, fill: txt, fontSize: 11 } });
+      if (a.yAxisTitle) g.push({ type: 'text', left: 8, top: (a.title ? 64 : 40) - 4, style: { text: String(a.yAxisTitle), fill: txt, fontSize: 12 } });
+      if (a.xAxisTitle) g.push({ type: 'text', left: 'center', bottom: 6, style: { text: String(a.xAxisTitle), fill: txt, fontSize: 12 } });
+      return g.length ? g : undefined;
+    })(),
     series: [
       {
         type: 'heatmap',

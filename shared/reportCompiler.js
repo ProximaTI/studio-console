@@ -50,6 +50,7 @@ export function compileSemanticBlock({
   reference,
   stack,
   orientation,
+  axisTitles,
   limit,
   vbId,
   ref,
@@ -88,6 +89,7 @@ export function compileSemanticBlock({
     ...(reference && reference.length ? { reference } : {}),
     ...(stack ? { stack } : {}),
     ...(orientation ? { orientation } : {}),
+    ...(axisTitles === true ? { axisTitles: true } : {}),
     children: [],
   };
   // Colunas descritivas das dimensões columns+key (o nome ao lado do código):
@@ -243,6 +245,7 @@ export function compileReport(plan, { catalog, hash, factColumns }) {
           reference: b.reference,
           stack: b.stack,
           orientation: b.orientation,
+          axisTitles: b.axisTitles,
           limit: b.limit,
           vbId: b.id ? 'vb_' + b.id : undefined,
         })

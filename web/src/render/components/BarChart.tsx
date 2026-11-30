@@ -1,6 +1,6 @@
 import ReactECharts from 'echarts-for-react';
 import { usePreview } from '../markdown';
-import { buildChartOption } from '../../../../shared/chartOption.js';
+import { alturaDosNomesDeEixo, buildChartOption } from '../../../../shared/chartOption.js';
 import { chartPaletteOf } from '../../../../shared/designTokens.js';
 
 export default function BarChart(props: any) {
@@ -15,6 +15,7 @@ export default function BarChart(props: any) {
     dark: settings?.theme?.mode === 'dark',
   });
   // Barras horizontais com muitas categorias precisam de mais altura.
-  const h = String(props.swapXY) === 'true' ? Math.max(320, 40 + rows.length * 26) : 320;
+  // Nome de eixo ocupa altura própria, a mesma que a grade reserva para ele.
+  const h = (String(props.swapXY) === 'true' ? Math.max(320, 40 + rows.length * 26) : 320) + alturaDosNomesDeEixo(props);
   return <ReactECharts option={option} style={{ height: h }} notMerge />;
 }

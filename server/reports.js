@@ -253,12 +253,13 @@ export function blocksFromPage(md, { dropParamFilterOf } = {}) {
       ...(meta.bump ? { bump: meta.bump } : {}),
       // As cinco opções de bloco (BLOCK_OPTIONS) também voltam: sem elas, todo
       // PUT de página possuída — até um autosave — apagava table/order/
-      // reference/stack/orientation da spec, e o build seguinte as perdia.
+      // reference/stack/orientation/axisTitles da spec, e o build seguinte as perdia.
       ...(meta.table ? { table: meta.table } : {}),
       ...(meta.order && meta.order.length ? { order: meta.order } : {}),
       ...(meta.reference && meta.reference.length ? { reference: meta.reference } : {}),
       ...(meta.stack ? { stack: meta.stack } : {}),
       ...(meta.orientation ? { orientation: meta.orientation } : {}),
+      ...(meta.axisTitles === true ? { axisTitles: true } : {}),
       ...(stdLimit(meta.limit) !== undefined ? { limit: meta.limit } : {}),
     });
   }

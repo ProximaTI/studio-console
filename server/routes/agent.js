@@ -13,6 +13,7 @@ import {
   REFERENCE_FROM_STYLES,
   ORDER_IGNORED_STYLES,
   ORIENTATION_STYLES,
+  AXIS_TITLE_STYLES,
   TABLE_STYLES,
 } from '../../shared/viewStyles.js';
 import { internalDims } from '../../shared/semanticCatalog.js';
@@ -175,6 +176,7 @@ function opcoesDoEstilo(id, { allowReference }) {
   return {
     order: !ORDER_IGNORED_STYLES.includes(id),
     orientation: ORIENTATION_STYLES.includes(id),
+    axisTitles: AXIS_TITLE_STYLES.includes(id),
     reference: allowReference && REFERENCE_STYLES.includes(id),
     referenceFrom: REFERENCE_FROM_STYLES.includes(id),
     stack: id === 'group',
@@ -289,6 +291,7 @@ export const REPORT_PLAN_SCHEMA = {
                   },
                 },
                 orientation: { enum: ['horizontal'] },
+                axisTitles: { type: 'boolean' },
                 stack: { enum: ['total', 'percent'] },
                 table: {
                   type: 'object',

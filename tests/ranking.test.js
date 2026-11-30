@@ -166,7 +166,9 @@ describe('a marca: eixo de posição', () => {
 
   it('sem suavização: curva inventaria posições entre os períodos', () => {
     expect(opt({ yInverted: 'true' }).series[0].smooth).toBe(false);
-    expect(opt({}).series[0].smooth).toBe(true);
+    // Desde 28/10/2026 a linha comum também é reta: a curva arredondava picos
+    // (2020) que a prosa nomeia. O bump deixou de ser a exceção.
+    expect(opt({}).series[0].smooth).toBe(false);
   });
 });
 

@@ -77,17 +77,21 @@
 · orientation: horizontal [graph.bar | graph.histogram] — deita a marca. Use com rótulo de categoria
       LONGO (nome de instituição, periódico, editora, área) ou mais de ~12 categorias; num histograma, com mais
       de ~15 faixas.
-· reference: [{value|from, axis?, label?}] [graph.bar | graph.line | graph.bubble | graph.range] — linha
-      de corte ou FAIXA. Escalar vira linha; PAR vira faixa sombreada — value: [início, fim] ou from: [métrica,
-      métrica]. O par são DOIS VALORES DIFERENTES que delimitam um trecho do eixo: [2024, 2026] marca três
-      anos, [2025, 2025] não marca nada e é recusado. Para destacar UM ponto use o escalar. E o par só existe
-      no eixo que o bloco realmente tem: num eixo mensal, 2025 não é uma posição. É assim que se marca um
-      período (axis: x, value: [2024, 2026]) ou uma banda de normalidade. "value" é literal; "from" nomeia DUAS
-      métricas do bloco e lê o valor na 1ª linha, que é como uma mediana vira marca sem ninguém digitá-la
-      ("from" só em graph.bar | graph.line). NUNCA INVENTE O VALOR: um literal só vale se for constante
-      conhecida e verificável — 0, 1,0 (média mundial de FWCI), 80%, o teto legal. Meta, orçamento ou limiar
-      que não está no dado nem foi dito no pedido NÃO vira linha: vai para warnings dizendo que não há meta
-      declarada. E toda referência precisa de "label": linha tracejada sem dono é pior que referência ausente.
+· axisTitles: true [graph.bar | graph.line | graph.range | group] — escreve nos eixos os rótulos do
+      catálogo: o da dimensão no eixo de categoria e o da métrica no eixo de valor (no mapa de calor, os das
+      duas dimensões). Com 2+ métricas o eixo de valor fica sem nome: a legenda já nomeia cada série.
+· reference: [{value|from, axis?, label?}] [graph.bar | graph.line | graph.bubble | graph.range |
+      graph.bump | nested] — linha de corte ou FAIXA. Escalar vira linha; PAR vira faixa sombreada — value:
+      [início, fim] ou from: [métrica, métrica]. O par são DOIS VALORES DIFERENTES que delimitam um trecho do
+      eixo: [2024, 2026] marca três anos, [2025, 2025] não marca nada e é recusado. Para destacar UM ponto use
+      o escalar. E o par só existe no eixo que o bloco realmente tem: num eixo mensal, 2025 não é uma posição.
+      É assim que se marca um período (axis: x, value: [2024, 2026]) ou uma banda de normalidade. "value" é
+      literal; "from" nomeia DUAS métricas do bloco e lê o valor na 1ª linha, que é como uma mediana vira marca
+      sem ninguém digitá-la ("from" só em graph.bar | graph.line). NUNCA INVENTE O VALOR: um literal só vale se
+      for constante conhecida e verificável — 0, 1,0 (média mundial de FWCI), 80%, o teto legal. Meta,
+      orçamento ou limiar que não está no dado nem foi dito no pedido NÃO vira linha: vai para warnings dizendo
+      que não há meta declarada. E toda referência precisa de "label": linha tracejada sem dono é pior que
+      referência ausente.
 · stack: total | percent [group (com 2 dimensões e 1 métrica)] — como a pilha divide a coluna. "percent"
       normaliza cada coluna a 100%: é a forma da COMPOSIÇÃO, quando os totais das categorias são incomparáveis
       e o título afirma uma proporção. O padrão "total" preserva a magnitude.

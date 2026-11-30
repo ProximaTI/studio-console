@@ -143,3 +143,24 @@ describe('repeatPlan — a conta única do <Repeat> (editor, publicados e porte 
     expect(p.domain.max).toBeCloseTo(100 + 4.8, 6);
   });
 });
+
+// Filho LINHA: o SQL do nested ordena cada grupo por métrica desc (top-N), o que
+// embaralha um eixo de tempo — a história "pesa-menos" (28/10/2026) mostrava 2024 antes
+// de 2017. O plano reordena pelo x; o filho BARRA segue na ordem do SQL (é um ranking).
+describe('repeatPlan — filho linha sai cronológico', () => {
+  const SERIE = [
+    { pais: 'Brasil', year: 2024, ci: 1.27, _rn: 1 },
+    { pais: 'Brasil', year: 2016, ci: 1.2, _rn: 2 },
+    { pais: 'Brasil', year: 2020, ci: 1.19, _rn: 3 },
+    { pais: 'China', year: 2016, ci: 1.22, _rn: 1 },
+    { pais: 'China', year: 2024, ci: 1.14, _rn: 2 },
+  ];
+  it('ordena cada painel pelo x quando childStyle é graph.line', () => {
+    const p = repeatPlan(SERIE, { by: 'pais', childStyle: 'graph.line', x: 'year', y: 'ci' });
+    expect(p.grupos.map((g) => g.rows.map((r) => r.year))).toEqual([[2016, 2020, 2024], [2016, 2024]]);
+  });
+  it('não mexe na ordem do filho barra', () => {
+    const p = repeatPlan(SERIE, { by: 'pais', childStyle: 'graph.bar', x: 'year', y: 'ci' });
+    expect(p.grupos[0].rows.map((r) => r.year)).toEqual([2024, 2016, 2020]);
+  });
+});

@@ -29,6 +29,7 @@
   export let x = undefined;
   export let y = undefined;
   export let yFmt = undefined; // formato do eixo de valor, como nos gráficos de query única
+  export let refLine = undefined; // referência literal repetida em cada painel (ano de quebra, faixa)
 
   let linhas = [];
   let solta = () => {};
@@ -64,7 +65,7 @@
           use:grafico={buildChartOption({
             kind: plano.kind,
             rows: g.rows,
-            attrs: { x, y, yFmt },
+            attrs: { x, y, yFmt, refLine },
             palette,
             dark: false,
             yDomain: plano.domain,

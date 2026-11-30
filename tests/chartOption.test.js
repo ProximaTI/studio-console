@@ -1,10 +1,29 @@
 import { describe, it, expect } from 'vitest';
-import { buildChartOption, buildRangeOption, BUBBLE_LABEL_MAX } from '../shared/chartOption.js';
+import { buildChartOption, buildRangeOption, BUBBLE_LABEL_MAX, lineColorsOf, encurta } from '../shared/chartOption.js';
 
 const rows = [
   { mes: 'jan', a: 10, b: 30 },
   { mes: 'fev', a: 20, b: 20 },
 ];
+
+describe('valor nulo', () => {
+  const comVazio = [
+    { mes: '2024-05', t: 6357 },
+    { mes: '2024-06', t: 2929 },
+    { mes: '2024-07', t: null },
+    { mes: '2024-08' },
+  ];
+
+  it('período sem dado fica sem ponto, e não vira zero', () => {
+    const o = buildChartOption({ kind: 'line', rows: comVazio, attrs: { x: 'mes', y: 't' }, palette: ['#000'], dark: false });
+    expect(o.series[0].data).toEqual([6357, 2929, null, null]);
+  });
+
+  it('zero de verdade continua zero', () => {
+    const o = buildChartOption({ kind: 'line', rows: [{ mes: 'a', t: 0 }], attrs: { x: 'mes', y: 't' }, palette: ['#000'], dark: false });
+    expect(o.series[0].data).toEqual([0]);
+  });
+});
 
 describe('linha de referência (refLine)', () => {
   const rows = [
@@ -161,6 +180,15 @@ describe('buildChartOption', () => {
     expect(poucas.grid.containLabel).toBe(false);
   });
 
+  it('anos não inclinam, mesmo com mais de 8 categorias', () => {
+    const anos = Array.from({ length: 10 }, (_, i) => ({ ano: 2016 + i, v: i + 1 }));
+    const barra = buildChartOption({ kind: 'bar', rows: anos, attrs: { x: 'ano', y: 'v' } });
+    expect(barra.xAxis.axisLabel.rotate).toBe(0);
+    expect(barra.grid.containLabel).toBe(false);
+    const linha = buildChartOption({ kind: 'line', rows: anos, attrs: { x: 'ano', y: 'v' } });
+    expect(linha.xAxis.axisLabel.rotate).toBe(0);
+  });
+
   it('stacked100 normaliza cada categoria para somar 100', () => {
     const o = buildChartOption({ kind: 'bar', rows, attrs: { x: 'mes', y: ['a', 'b'], type: 'stacked100' } });
     const somaJan = o.series.reduce((acc, s) => acc + s.data[0], 0);
@@ -239,6 +267,20 @@ describe('bolha: fmt e rótulo de cada métrica chegam ao eixo que ela ocupa', (
     expect(o.yAxis.axisLabel.formatter(0.75)).toBe('0,8');
   });
 
+  it('fora do bump, o eixo de valor não declara posição do título: undefined explícito apaga o padrão do ECharts e o título cai sobre os números', () => {
+    expect('nameLocation' in o.yAxis).toBe(false);
+    expect('nameGap' in o.yAxis).toBe(false);
+  });
+
+  it('o título do eixo Y fica no topo do eixo: a grade reserva espaço para ele, senão sai do quadro', () => {
+    const semTitulo = buildChartOption({ kind: 'scatter', rows, attrs: { ...attrs, yAxisTitle: undefined } });
+    expect(o.grid.top).toBe(semTitulo.grid.top + 24);
+    // deitado, o eixo vertical é o de categoria: nada a reservar no topo
+    const deitado = buildChartOption({ kind: 'bar', rows: [{ c: 'a', v: 1 }], attrs: { x: 'c', y: 'v', swapXY: true, yAxisTitle: 'V' } });
+    const deitadoSem = buildChartOption({ kind: 'bar', rows: [{ c: 'a', v: 1 }], attrs: { x: 'c', y: 'v', swapXY: true } });
+    expect(deitado.grid.top).toBe(deitadoSem.grid.top);
+  });
+
   it('tooltip nomeia os três papéis com os formatos das métricas', () => {
     const p = { name: 'Brasil', value: [0.29, 0.75], data: o.series[0].data[0] };
     const tip = o.tooltip.formatter(p);
@@ -265,11 +307,11 @@ describe('bolha: fmt e rótulo de cada métrica chegam ao eixo que ela ocupa', (
     expect(semNome.grid.right).toBe(16);
   });
 
-  it('sem fmt nem título, o eixo sai como antes (valor cru, sem nome)', () => {
+  it('sem fmt nem título: sem nome, e o número sai no pt-BR padrão (desde 28/10/2026)', () => {
     const o2 = buildChartOption({ kind: 'scatter', rows, attrs: { x: 'intl', y: 'cit' } });
     expect(o2.xAxis.name).toBeUndefined();
-    expect(o2.xAxis.axisLabel.formatter).toBeUndefined();
-    expect(o2.tooltip.formatter({ value: [0.29, 0.75], data: {} })).toBe('intl: 0.29<br/>cit: 0.75');
+    expect(o2.xAxis.axisLabel.formatter(0.29)).toBe('0,29');
+    expect(o2.tooltip.formatter({ value: [0.29, 0.75], data: {} })).toBe('intl: 0,29<br/>cit: 0,75');
   });
 });
 
@@ -285,5 +327,93 @@ describe('bolha: referência no eixo X posiciona pelo VALOR, não pelo índice',
   it('markLine em xAxis: 1', () => {
     const o = buildChartOption({ kind: 'scatter', rows, attrs });
     expect(o.series[0].markLine.data[0].xAxis).toBe(1);
+  });
+});
+
+// Séries de LINHA (28/10/2026, história "pesa-menos"): a 2ª série saía em #adcdff,
+// quase invisível sobre o branco, as duas só se distinguiam pela cor e a curva
+// suave arredondava o pico de 2020. Linha reta, pista por série e cores com contraste.
+describe('linhas — pista por série e cores com contraste', () => {
+  const serie = [
+    { ano: 2016, a: 4.6, b: 4.0 },
+    { ano: 2020, a: 4.85, b: 4.12 },
+    { ano: 2024, a: 3.72, b: 3.37 },
+  ];
+  const azul = ['#1351b4', '#adcdff', '#003A79', '#58b4ff', '#0c326f', '#595959'];
+  it('traço e marcador diferentes por série, sem suavização', () => {
+    const o = buildChartOption({ kind: 'line', rows: serie, attrs: { x: 'ano', y: ['a', 'b'] }, palette: azul });
+    expect(o.series.map((s) => s.lineStyle.type)).toEqual(['solid', 'dashed']);
+    expect(o.series.map((s) => s.symbol)).toEqual(['circle', 'rect']);
+    expect(o.series.every((s) => s.smooth === false)).toBe(true);
+  });
+  it('tons claros vão para o fim na linha (fundo claro) e os escuros no escuro; a barra mantém a paleta', () => {
+    expect(lineColorsOf(azul, false)).toEqual(['#1351b4', '#003A79', '#0c326f', '#595959', '#adcdff', '#58b4ff']);
+    expect(lineColorsOf(azul, true)[0]).toBe('#1351b4');
+    expect(lineColorsOf(azul, true).slice(-2)).toEqual(['#003A79', '#0c326f']);
+    const linha = buildChartOption({ kind: 'line', rows: serie, attrs: { x: 'ano', y: ['a', 'b'] }, palette: azul });
+    const barra = buildChartOption({ kind: 'bar', rows: serie, attrs: { x: 'ano', y: ['a', 'b'] }, palette: azul });
+    expect(linha.color[1]).toBe('#003A79');
+    expect(barra.color).toEqual(azul);
+  });
+  it('o bump (yInverted) não ganha a pista de linha', () => {
+    const o = buildChartOption({ kind: 'line', rows: [{ ano: 2016, pais: 'BR', pos: 3 }, { ano: 2024, pais: 'BR', pos: 5 }], attrs: { x: 'ano', y: 'pos', series: 'pais', yInverted: 'true' }, palette: azul });
+    expect(o.series[0].symbol).toBeUndefined();
+    expect(o.series[0].lineStyle.width).toBe(2.5);
+  });
+});
+
+// Bump (28/10/2026): com treze países ou dez IES de nome longo, a legenda ocupava três
+// linhas e caía sobre o gráfico; o título "Posição" do eixo invertido caía sobre os anos.
+// O nome vai na ponta da linha, a legenda some e a margem direita abre para os nomes.
+describe('bump — nome na ponta da linha', () => {
+  const rows = [
+    { ano: 2016, ies: 'Universidade Federal do Rio Grande do Sul', pos: 4 },
+    { ano: 2024, ies: 'Universidade Federal do Rio Grande do Sul', pos: 5 },
+    { ano: 2016, ies: 'USP', pos: 1 },
+    { ano: 2024, ies: 'USP', pos: 1 },
+  ];
+  const o = buildChartOption({ kind: 'line', rows, attrs: { x: 'ano', y: 'pos', series: 'ies', yInverted: 'true', yAxisTitle: 'Posição' }, palette: ['#1351b4', '#adcdff'] });
+  it('endLabel com o nome encurtado, sem legenda, margem para o maior nome', () => {
+    expect(o.legend).toBeUndefined();
+    expect(o.series.every((s) => s.endLabel && s.endLabel.show)).toBe(true);
+    expect(o.series[0].endLabel.formatter({ seriesName: 'Universidade Federal do Rio Grande do Sul' })).toBe('Universidade Federal do Rio Grande do Sul');
+    expect(encurta('Universidade Estadual de Campinas (UNICAMP)')).toBe('Universidade Estadual de Campinas (UNICAMP)');
+    const longo = encurta('Universidade Federal dos Vales do Jequitinhonha e Mucuri');
+    expect(longo.length).toBe(44);
+    expect(longo.endsWith('…')).toBe(true);
+    expect(longo.startsWith('Universidade Federal dos Vales do Jequitinh')).toBe(true);
+    expect(o.grid.right).toBeGreaterThan(250);
+    expect(o.grid.right).toBeLessThanOrEqual(300);
+  });
+  it('título do eixo de posição no topo e paleta na ordem original', () => {
+    expect(o.yAxis.nameLocation).toBe('start');
+    expect(o.color).toEqual(['#1351b4', '#adcdff']);
+  });
+});
+
+describe('bump — marca de ano sem cruzar os nomes', () => {
+  const rows = [
+    { ano: 2016, ies: 'USP', pos: 1 },
+    { ano: 2025, ies: 'USP', pos: 1 },
+  ];
+  it('rótulo da marca horizontal, acima do gráfico, e topo com folga para ele e para o título do eixo', () => {
+    const o = buildChartOption({ kind: 'line', rows, attrs: { x: 'ano', y: 'pos', series: 'ies', yInverted: 'true', yAxisTitle: 'Posição', refLine: [{ axis: 'x', value: 2025, label: 'quebra' }] }, palette: ['#000'] });
+    const lbl = o.series[0].markLine.data[0].label;
+    expect(lbl.rotate).toBe(0);
+    expect(lbl.position).toBe('start');
+    expect(o.grid.top).toBe(16 + 24 + 18);
+    const comum = buildChartOption({ kind: 'line', rows, attrs: { x: 'ano', y: 'pos', refLine: [{ axis: 'x', value: 2025, label: 'quebra' }] }, palette: ['#000'] });
+    expect(comum.series[0].markLine.data[0].label.position).toBe('insideEndTop');
+  });
+});
+
+// Eixo sem fmt (28/10/2026, series_brasil: Count num0 e Share num1 no mesmo gráfico) saía
+// "250,000" no padrão do ECharts. O padrão do eixo é o pt-BR do formatNumber.
+describe('eixo de valor sem fmt sai em pt-BR', () => {
+  it('milhar com ponto e vírgula decimal, mesmo sem yFmt', () => {
+    const o = buildChartOption({ kind: 'line', rows: [{ ano: 2016, a: 152830, b: 127683.5 }], attrs: { x: 'ano', y: ['a', 'b'] }, palette: ['#000'] });
+    expect(o.yAxis.axisLabel.formatter(250000)).toBe('250.000');
+    expect(o.yAxis.axisLabel.formatter(1.5)).toBe('1,5');
+    expect(o.tooltip.valueFormatter(127683.5)).toBe('127.683,5');
   });
 });

@@ -9,6 +9,8 @@
 // runtime nos publicados). Antes deste módulo a partição estava copiada nos dois
 // e a falha de escala também. Uma fonte, dois consumidores.
 
+import { cmpCell } from './format.js';
+
 /**
  * Agrupa as linhas pelas colunas `by`, PRESERVANDO a ordem que veio do SQL
  * (o compilador já emite `order by <pais>, _rn`).
@@ -85,7 +87,7 @@ export function isPanelChart(childStyle) {
 export const PANEL_HEIGHT = 156;
 
 /** Atributos que o Repeat lê — fonte única para o porte Svelte declarar as props. */
-export const REPEAT_ATTRS = ['by', 'maxGroups', 'childStyle', 'x', 'y'];
+export const REPEAT_ATTRS = ['by', 'maxGroups', 'childStyle', 'x', 'y', 'refLine'];
 
 /**
  * Tudo o que um renderizador do <Repeat> precisa, calculado num lugar só — o
@@ -105,6 +107,10 @@ export function repeatPlan(rows, attrs) {
   const painel = isPanelChart(childStyle);
   const kind = childStyle === 'graph.line' ? 'line' : 'bar';
   const { groups, total } = partitionBy(rows, by, maxGroups);
+  // Filho LINHA: o eixo é tempo e tem de sair cronológico. O SQL do nested ordena cada
+  // grupo por MÉTRICA desc (é o top-N por grupo), o que embaralha a série — 2024 antes de
+  // 2017 se o valor for maior. Reordena pelo x aqui, nos dois ambientes, sem tocar no corte.
+  if (kind === 'line' && a.x) for (const g of groups) g.rows = [...g.rows].sort((p, q) => cmpCell(p[a.x], q[a.x]));
   const ocultas = new Set([...by, '_rn']);
   return {
     childStyle,

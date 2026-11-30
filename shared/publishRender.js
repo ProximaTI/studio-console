@@ -16,7 +16,7 @@
 //   getInput(name)             valor atual de um input
 //   setInput(name, value)      async: re-executa/re-renderiza (papel do bootstrap)
 import { formatNumber, cmpCell } from './format.js';
-import { buildChartOption, buildRangeOption, buildTreemapOption, buildSankeyOption, buildHeatmapOption, heatmapHeight } from './chartOption.js';
+import { alturaDosNomesDeEixo, buildChartOption, buildRangeOption, buildTreemapOption, buildSankeyOption, buildHeatmapOption, heatmapHeight } from './chartOption.js';
 import { buildMapOption, buildAreaMapOption, buildPointMapOption } from './mapOption.js';
 import { chartPaletteOf, sequentialPaletteOf } from './designTokens.js';
 import {
@@ -220,7 +220,7 @@ export function createPublishRenderer(ctx) {
             buildChartOption({
               kind: plano.kind,
               rows: g.rows,
-              attrs: { x: a.x, y: a.y, yFmt: a.yFmt },
+              attrs: { x: a.x, y: a.y, yFmt: a.yFmt, refLine: a.refLine },
               palette,
               dark: ctx.theme && ctx.theme.mode === 'dark',
               yDomain: plano.domain,
@@ -474,7 +474,9 @@ export function createPublishRenderer(ctx) {
           /* mantém string */
         }
       }
-      const height = attrs.swapXY === 'true' ? Math.max(320, 40 + rows.length * 26) : undefined;
+      // Nome de eixo ocupa altura própria (só barra e linha: a bolha já contava com o seu).
+      const nomes = kind === 'scatter' ? 0 : alturaDosNomesDeEixo(attrs);
+      const height = attrs.swapXY === 'true' ? Math.max(320, 40 + rows.length * 26) + nomes : nomes ? 320 + nomes : undefined;
       chart(app, height).setOption(buildChartOption({ kind, rows, attrs, palette, dark }), true);
       return;
     }

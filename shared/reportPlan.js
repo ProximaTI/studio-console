@@ -11,6 +11,7 @@ import {
   REFERENCE_STYLES,
   REFERENCE_FROM_STYLES,
   ORIENTATION_STYLES,
+  AXIS_TITLE_STYLES,
 } from './viewStyles.js';
 import { dimAliasOf, isRankMetric, MIN_BINS, MAX_BINS } from './semanticCompile.js';
 
@@ -289,6 +290,17 @@ export function validateReportPlan(plan, { catalog, factColumns } = {}) {
         if (!['vertical', 'horizontal'].includes(String(b.orientation))) err(op, 'vertical (padrão) ou horizontal');
         else if (!ORIENTATION_STYLES.includes(b.style))
           err(op, `"${b.style}" não deita — "orientation" vale em ${ORIENTATION_STYLES.join(' | ')}`);
+      }
+      // `axisTitles`: os rótulos do catálogo nos eixos. Só onde há eixo sem nome
+      // (AXIS_TITLE_STYLES); no `group`, só no cruzamento que vira gráfico — na
+      // tabela o cabeçalho da coluna já é o rótulo, e a chave não faria nada.
+      if (b.axisTitles !== undefined) {
+        const ap = bp + '.axisTitles';
+        if (typeof b.axisTitles !== 'boolean') err(ap, 'true ou false');
+        else if (!AXIS_TITLE_STYLES.includes(b.style))
+          err(ap, `"${b.style}" não tem eixo a nomear — "axisTitles" vale em ${AXIS_TITLE_STYLES.join(' | ')}`);
+        else if (b.style === 'group' && (bdims.length !== 2 || metrics.length !== 1))
+          err(ap, 'no group os eixos só existem no cruzamento de 2 dimensões com 1 métrica; fora disso ele é tabela');
       }
       // mesmo vbDraft do Wizard (shapes com alias — contrato dos estilos igual)
       const vbDraft = {

@@ -133,3 +133,66 @@ describe('a faixa atravessa o compilador e a validação', () => {
     expect(out).toContain('"name":"lo"'); // segue no marcador
   });
 });
+
+// graph.bump aceita referência desde 28/10/2026 (história "pesa-menos"): o ano de
+// quebra de carga precisa aparecer marcado também no gráfico de posições. Só
+// literal em x — `from` segue restrito a REFERENCE_FROM_STYLES.
+describe('referência no bump', () => {
+  const vb = {
+    v: 1,
+    id: 'vb_b',
+    source: { kind: 'semantic', name: 'm' },
+    queries: [{ name: 'vb_b', sql: null }],
+    dims: [
+      { dim: 'ano', alias: 'ano', column: 'ano' },
+      { dim: 'pais', alias: 'pais', column: 'pais' },
+    ],
+    metrics: [{ name: 'pos', alias: 'pos', label: 'Posição' }],
+    params: [],
+    style: 'graph.bump',
+    reference: [{ axis: 'x', value: 2025, label: 'quebra' }],
+    children: [],
+  };
+  it('o LineChart do bump leva refLine e a opção desenha a marca no ano', () => {
+    const out = compileViewblock(vb, { vb, source: { name: 'f', columns: [{ name: 'ano', type: 'INTEGER' }, { name: 'pais' }, { name: 'pos' }] }, baseSql: 'select 1' });
+    expect(out).toMatch(/<LineChart [^>]*yInverted=true[^>]*refLine=/);
+    const rows = [
+      { ano: 2016, pais: 'BR', pos: 3 },
+      { ano: 2024, pais: 'BR', pos: 5 },
+      { ano: 2025, pais: 'BR', pos: 6 },
+    ];
+    const o = buildChartOption({ kind: 'line', rows, attrs: { x: 'ano', y: 'pos', series: 'pais', yInverted: 'true', refLine: vb.reference }, palette: ['#000'], dark: false });
+    expect(o.series[0].markLine.data[0].xAxis).toBe(2);
+  });
+});
+
+// nested também (28/10/2026): a mesma marca literal em todos os painéis — os dez
+// países da história "pesa-menos" mostravam 2025 sem a linha de quebra.
+describe('referência nos pequenos múltiplos', () => {
+  it('o Repeat leva refLine e cada painel desenha a marca', () => {
+    const vb = {
+      v: 1,
+      id: 'vb_n',
+      source: { kind: 'semantic', name: 'm' },
+      queries: [{ name: 'vb_n', sql: null }],
+      dims: [
+        { dim: 'pais', alias: 'pais', column: 'pais' },
+        { dim: 'ano', alias: 'ano', column: 'ano' },
+      ],
+      metrics: [{ name: 'ci', alias: 'ci', fmt: 'num2' }],
+      params: [],
+      style: 'nested',
+      nested: { parent: ['pais'], child: ['ano'], childStyle: 'graph.line', limitPerGroup: 10, maxGroups: 10 },
+      reference: [{ axis: 'x', value: 2025, label: 'quebra' }],
+      children: [],
+    };
+    const out = compileViewblock(vb, { vb, source: { name: 'f', columns: [] }, baseSql: 'select 1' });
+    expect(out).toMatch(/<Repeat [^>]*childStyle=graph\.line[^>]*refLine=/);
+    const rows = [
+      { pais: 'BR', ano: 2016, ci: 1.2, _rn: 1 },
+      { pais: 'BR', ano: 2025, ci: 1.33, _rn: 2 },
+    ];
+    const o = buildChartOption({ kind: 'line', rows, attrs: { x: 'ano', y: 'ci', refLine: vb.reference }, palette: ['#000'], dark: false });
+    expect(o.series[0].markLine.data[0].xAxis).toBe(1);
+  });
+});
