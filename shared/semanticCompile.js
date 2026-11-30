@@ -466,6 +466,10 @@ export function compileCatalogSql(input) {
     const tupla = ent.map(q).join(', ');
     lines.push(`where (${tupla}) in (select ${tupla} from posicoes where ${q(posAlias(t))} <= ${topo})`);
   }
+  // `semCorte`: a base inteira, sem ordem nem limite — para quem a consome como
+  // CONJUNTO DE OBSERVAÇÕES (a densidade 2D): cortar o top-1000 apagaria a cauda
+  // que a grade existe para mostrar, e a ordem não significa nada lá dentro.
+  if (input.semCorte) return lines.join('\n');
   // Ordenação: o padrão é a 1ª métrica desc (top-N, o caso comum). `order`
   // declara outra — é o que permite um RANKING crescente, ou um eixo categórico
   // em ordem natural em vez de ordem de contagem.
@@ -599,5 +603,99 @@ export function compileDistributionSql(input) {
     'from faixas f',
     'left join contagem c on c.i = f.i',
     'order by f.i',
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// DENSIDADE 2D — a terceira forma de resposta.
+// A observação é cada membro da dimensão (cada título, cada IES), com as duas
+// métricas agregadas pelo catálogo como em qualquer bloco: a base vem de
+// compileCatalogSql SEM corte. Por fora dela, a grade: N faixas iguais em cada
+// eixo, e a contagem de observações por célula. Só as células vão ao navegador.
+
+export const MIN_DENSITY_BINS = 5;
+export const MAX_DENSITY_BINS = 60;
+
+/**
+ * @param {{catalog, hash?, baseSql: string, x: string, y: string, bins: number, log?: boolean}} input
+ * `baseSql`: a base agregada (compileCatalogSql com semCorte); `x`/`y`: os
+ * aliases das duas métricas nela.
+ *
+ * Como no histograma (D-H5), a borda de cada eixo é o p99 e a última faixa sai
+ * ABERTA: aparar não é descartar, o N continua inteiro. Se o p99 coincide com o
+ * mínimo (99% das observações no mesmo valor), a borda é o máximo — senão a
+ * grade inteira cairia numa célula só.
+ *
+ * `log`: log10(1 + v) nos dois eixos, para medidas de cauda longa (acessos,
+ * citações). Só vale para medidas ≥ 0: as negativas ficam de fora e são
+ * CONTADAS (coluna `negativos`), como as sem valor (`sem_valor`) — o gráfico
+ * diz quantas observações não estão nele.
+ */
+export function compileDensitySql(input) {
+  const { catalog, hash } = input;
+  const N = Number(input.bins);
+  if (!Number.isInteger(N) || N < MIN_DENSITY_BINS || N > MAX_DENSITY_BINS)
+    fail(`density.bins deve ser um inteiro entre ${MIN_DENSITY_BINS} e ${MAX_DENSITY_BINS} (recebido: ${JSON.stringify(input.bins)})`);
+  const log = input.log === true;
+  const tx = (c) => (log ? `log10(1 + ${c})` : c);
+  const inv = (c) => (log ? `power(10, ${c}) - 1` : c);
+  const last = N - 1;
+  const celula = (t, lo, hi) =>
+    `least(${last}, case when lim.${hi} > lim.${lo} then cast(floor((${t} - lim.${lo}) * ${N} / (lim.${hi} - lim.${lo})) as integer) else 0 end)`;
+  // Bordas DESENHADAS: todas as células com a mesma largura, inclusive a última
+  // (aberta) — desenhá-la até o máximo daria a poucas observações a maior área
+  // do gráfico. A borda ORIGINAL da última vai até o máximo, e o tooltip diz isso.
+  const borda = (eixo, i) => {
+    const [lo, hi, max] = [`${eixo}lo`, `${eixo}hi`, `${eixo}max`];
+    return [
+      `lim.${lo} + c.${i} * (lim.${hi} - lim.${lo}) / ${N}`,
+      `case when lim.${hi} <= lim.${lo} then lim.${max} else lim.${lo} + (c.${i} + 1) * (lim.${hi} - lim.${lo}) / ${N} end`,
+      `case when c.${i} = ${last} or lim.${hi} <= lim.${lo} then lim.${max} else lim.${lo} + (c.${i} + 1) * (lim.${hi} - lim.${lo}) / ${N} end`,
+    ];
+  };
+  const [x0, x1, x1orig] = borda('x', 'i');
+  const [y0, y1, y1orig] = borda('y', 'j');
+  const limite = (t, eixo) =>
+    [
+      `min(${t}) as ${eixo}lo`,
+      `case when quantile_cont(${t}, ${CLAMP_Q}) > min(${t}) then quantile_cont(${t}, ${CLAMP_Q}) else max(${t}) end as ${eixo}hi`,
+      `max(${t}) as ${eixo}max`,
+    ].join(', ');
+  return [
+    `-- semantic: ${catalog.model}@${hash || 'dev'} · densidade 2D (${N}×${N} células${log ? ', escala log' : ''}, cauda aparada no p99)`,
+    'with obs as (',
+    ...String(input.baseSql).split('\n').map((l) => '  ' + l),
+    '), base as (',
+    `  select ${q(input.x)} as x, ${q(input.y)} as y from obs`,
+    '), pts as (',
+    `  select ${tx('x')} as tx, ${tx('y')} as ty from base`,
+    `  where x is not null and y is not null${log ? ' and x >= 0 and y >= 0' : ''}`,
+    '), lim as (',
+    `  select ${limite('tx', 'x')}, ${limite('ty', 'y')}, count(*) as n from pts`,
+    '), fora as (',
+    '  select count(*) filter (where x is null or y is null) as sem_valor,',
+    `    ${log ? 'count(*) filter (where x < 0 or y < 0)' : '0'} as negativos`,
+    '  from base',
+    '), cel as (',
+    `  select ${celula('tx', 'xlo', 'xhi')} as i, ${celula('ty', 'ylo', 'yhi')} as j, count(*) as n`,
+    '  from pts, lim',
+    '  group by 1, 2',
+    ')',
+    'select c.i as cel_x, c.j as cel_y,',
+    `  ${x0} as cx0,`,
+    `  ${x1} as cx1,`,
+    `  ${y0} as cy0,`,
+    `  ${y1} as cy1,`,
+    `  ${inv(`(${x0})`)} as x_ini,`,
+    `  ${inv(`(${x1orig})`)} as x_fim,`,
+    `  ${inv(`(${y0})`)} as y_ini,`,
+    `  ${inv(`(${y1orig})`)} as y_fim,`,
+    `  c.i = ${last} and lim.xmax > lim.xhi as x_aberta,`,
+    `  c.j = ${last} and lim.ymax > lim.yhi as y_aberta,`,
+    // inteiros: count(*) é BIGINT, e o BIGINT chega ao navegador como texto
+    '  cast(c.n as integer) as observacoes, cast(lim.n as integer) as total_obs,',
+    '  cast(fora.sem_valor as integer) as sem_valor, cast(fora.negativos as integer) as negativos',
+    'from cel c, lim, fora',
+    'order by 1, 2',
   ].join('\n');
 }

@@ -47,6 +47,7 @@ const FIXTURES = {
   'graph.bump': { dims: [d('ano'), d('unidade')], metrics: [m('pos')] },
   'graph.dumbbell': { dims: [d('ano'), d('unidade')], metrics: [m('v')] },
   'graph.histogram': { dims: [], metrics: [m('v')] },
+  'graph.density': { dims: [d('unidade')], metrics: [m('x'), m('y')] },
   nested: {
     dims: [d('unidade'), d('servico')],
     metrics: [m('v')],

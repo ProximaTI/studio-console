@@ -71,7 +71,7 @@ function queryFalsa() {
 const buscas = [];
 const GEO = { type: 'FeatureCollection', features: [] };
 
-let svelte, echarts, RelationGraph, CollaborationGraph, ConnectionMap, Treemap, RangeChart, DumbbellChart, Repeat;
+let svelte, echarts, RelationGraph, CollaborationGraph, ConnectionMap, Treemap, RangeChart, DumbbellChart, DensityChart, Repeat;
 
 beforeAll(async () => {
   globalThis.ResizeObserver ??= class {
@@ -115,6 +115,7 @@ beforeAll(async () => {
   Treemap = (await imp('Treemap.svelte.js')).default;
   RangeChart = (await imp('RangeChart.svelte.js')).default;
   DumbbellChart = (await imp('DumbbellChart.svelte.js')).default;
+  DensityChart = (await imp('DensityChart.svelte.js')).default;
   Repeat = (await imp('Repeat.svelte.js')).default;
 });
 
@@ -128,7 +129,7 @@ const monta = (Comp, props) => {
 describe('compilação com o Svelte do Evidence', () => {
   it('todo porte compila sem erro e sem aviso', () => {
     expect(SVELTES.sort()).toEqual([
-      'CollaborationGraph.svelte', 'ConnectionMap.svelte', 'DumbbellChart.svelte', 'RangeChart.svelte', 'RelationGraph.svelte', 'Repeat.svelte', 'Treemap.svelte',
+      'CollaborationGraph.svelte', 'ConnectionMap.svelte', 'DensityChart.svelte', 'DumbbellChart.svelte', 'RangeChart.svelte', 'RelationGraph.svelte', 'Repeat.svelte', 'Treemap.svelte',
     ]);
     for (const f of SVELTES) {
       const r = compile(fs.readFileSync(path.join(PORTES, f), 'utf8'), { filename: f, generate: 'dom' });
@@ -157,12 +158,13 @@ describe('compilação com o Svelte do Evidence', () => {
   });
 
   it('Treemap, RangeChart e Repeat declaram, prop a prop, todo atributo do motor — e a lista cobre o que o motor lê', async () => {
-    const { TREEMAP_ATTRS, RANGE_ATTRS, DUMBBELL_ATTRS } = await import('../shared/chartOption.js');
+    const { TREEMAP_ATTRS, RANGE_ATTRS, DUMBBELL_ATTRS, DENSITY_ATTRS } = await import('../shared/chartOption.js');
     const { REPEAT_ATTRS } = await import('../shared/smallMultiples.js');
     const casos = [
       ['Treemap.svelte', TREEMAP_ATTRS, 'chartOption.js', 'buildTreemapOption'],
       ['RangeChart.svelte', RANGE_ATTRS, 'chartOption.js', 'buildRangeOption'],
       ['DumbbellChart.svelte', DUMBBELL_ATTRS, 'chartOption.js', 'buildDumbbellOption'],
+      ['DensityChart.svelte', DENSITY_ATTRS, 'chartOption.js', 'buildDensityOption'],
       ['Repeat.svelte', REPEAT_ATTRS, 'smallMultiples.js', 'repeatPlan'],
     ];
     for (const [arq, lista, modulo, fn] of casos) {
@@ -383,6 +385,21 @@ describe('Treemap.svelte e RangeChart.svelte montados', () => {
     expect(op.yAxis.data).toEqual(['Norte', 'Centro']);
     expect(op.legend.data).toEqual(['2024', '2025']);
     expect(alvo.querySelector('.studio-grafico').style.height).toBe('240px');
+  });
+
+  it('DensityChart: uma célula por linha da grade, e o N escrito no gráfico', async () => {
+    const antes = echarts.instancias.length;
+    monta(DensityChart, {
+      data: consulta([
+        { cx0: 0, cx1: 1, cy0: 0, cy1: 1, x_ini: 0, x_fim: 1, y_ini: 0, y_fim: 1, x_aberta: false, y_aberta: false, observacoes: 30, total_obs: 40, sem_valor: 2, negativos: 0 },
+        { cx0: 1, cx1: 2, cy0: 1, cy1: 2, x_ini: 1, x_fim: 2, y_ini: 1, y_fim: 2, x_aberta: true, y_aberta: false, observacoes: 10, total_obs: 40, sem_valor: 2, negativos: 0 },
+      ]),
+      xAxisTitle: 'Acessos', yAxisTitle: 'Citações',
+    });
+    await svelte.tick();
+    const op = echarts.instancias[antes].ultima();
+    expect(op.series[0].data).toHaveLength(2);
+    expect(op.graphic[0].style.text).toBe('40 observações · fora do gráfico: 2 sem valor');
   });
 });
 

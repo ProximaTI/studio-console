@@ -92,6 +92,9 @@ function colunasDe(vb, de) {
       const c = (t && dims.find((d) => d !== t)) || dims[0];
       return c ? [dimAlias(c)] : [];
     }
+    // graph.density: o bloco devolve CÉLULAS, não observações; o N vem pronto na
+    // coluna total_obs (a mesma em todas as linhas — o `min` dela é o N).
+    if (x === 'totalObs') return ['total_obs'];
     if (x === 'nestedParent') return (vb.nested?.parent || []).length ? [vb.nested.parent] : [];
     if (x === 'metric0') {
       const m = metricasPlotadas(vb)[0];

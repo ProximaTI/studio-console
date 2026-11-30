@@ -5,6 +5,7 @@ import { compileViewblock, drawsDataTable } from './viewStyles.js';
 import {
   compileCatalogSql,
   compileDistributionSql,
+  compileDensitySql,
   compileFilterPreds,
   compileParamPreds,
   dimAliasOf,
@@ -44,6 +45,7 @@ export function compileSemanticBlock({
   pivot,
   nested,
   distribution,
+  density,
   bump,
   table,
   order,
@@ -83,6 +85,7 @@ export function compileSemanticBlock({
     ...(pivot ? { pivot } : {}),
     ...(nested ? { nested } : {}),
     ...(distribution ? { distribution } : {}),
+    ...(density ? { density } : {}),
     ...(bump ? { bump } : {}),
     ...(table ? { table } : {}),
     ...(order && order.length ? { order } : {}),
@@ -125,8 +128,30 @@ export function compileSemanticBlock({
       `graph.bump precisa de uma métrica de posição: declare no catálogo uma derivada ` +
         `posicao(<métrica>, <nível>) — "${catSel.metrics[0]}" não é uma.`
     );
+  // graph.density: a observação é cada membro da dimensão, com as métricas
+  // agregadas como em qualquer bloco — a base vem do catálogo SEM corte (o
+  // top-1000 apagaria a cauda) e a grade é montada por fora dela.
   const baseSql =
-    style === 'graph.histogram'
+    style === 'graph.density'
+      ? compileDensitySql({
+          catalog,
+          hash,
+          baseSql: compileCatalogSql({
+            catalog,
+            hash,
+            metrics: catSel.metrics,
+            dims: catSel.dims,
+            filters,
+            params: [...params, ...quietParams],
+            factColumns: cols,
+            semCorte: true,
+          }),
+          x: catSel.metrics[0],
+          y: catSel.metrics[1],
+          bins: density?.bins,
+          log: density?.log,
+        })
+      : style === 'graph.histogram'
       ? compileDistributionSql({
           catalog,
           hash,
@@ -239,6 +264,7 @@ export function compileReport(plan, { catalog, hash, factColumns }) {
           pivot: b.pivot,
           nested: b.nested,
           distribution: b.distribution,
+          density: b.density,
           bump: b.bump,
           table: b.table,
           order: b.order,

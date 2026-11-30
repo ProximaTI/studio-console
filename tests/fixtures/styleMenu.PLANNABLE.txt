@@ -8,6 +8,7 @@
     · quem SUBIU e quem CAIU no ranking entre períodos .......... graph.bump
     · quanto cada um MUDOU entre dois pontos (antes × depois, previsto × realizado) . graph.dumbbell
     · onde a intensidade se concentra numa matriz linhas × colunas . graph.heatmap
+    · como MUITOS pontos se distribuem em duas medidas — onde se concentram . graph.density
     · cruzamento de 2+ dimensões ................................ group
     · número de cabeçalho, sem recorte .......................... freeform
     · distribuição geográfica por UF ............................ areamap
@@ -25,44 +26,49 @@
   = quem é rankeado) e 1 métrica de POSIÇÃO (posicao(...) do catálogo); graph.dumbbell precisa de 1
   dimensão + 2 métricas da mesma unidade (na ordem INÍCIO · FIM) OU de 2 dimensões (uma TEMPORAL: o menor e
   o maior período são início e fim) + 1 métrica; graph.heatmap precisa de EXATAMENTE 2 dimensões, na ordem
-  LINHAS · COLUNAS, e 1 métrica (a cor) — mais uma, opcional, para as barras de total nas margens; group
-  precisa de ≥2 dimensões; freeform precisa de ≥1 métrica; areamap precisa de 1 dimensão com coluna de UF
-  (uf/sigla — marcada mapa_uf no catálogo; região, município ou país NÃO servem) e ≥1 métrica; pointmap
-  precisa de 1 dimensão com coluna de UF (uf/sigla — marcada mapa_uf no catálogo; região, município ou país
-  NÃO servem) e ≥1 métrica; graph.treemap precisa de 1 ou 2 dimensões (a 2ª aninha dentro da 1ª) e
-  EXATAMENTE 1 métrica; graph.sankey precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO, e 1
-  métrica (a largura do fluxo); graph.network precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO,
-  e 1 métrica (o peso da ligação); nested configure a divisão pai/filho e o estilo do filho (precisa de ≥2
-  dimensões e ≥1 métrica).
+  LINHAS · COLUNAS, e 1 métrica (a cor) — mais uma, opcional, para as barras de total nas margens;
+  graph.density precisa de EXATAMENTE 1 dimensão (a observação: um ponto por membro) e 2 métricas, na ordem
+  X · Y; group precisa de ≥2 dimensões; freeform precisa de ≥1 métrica; areamap precisa de 1 dimensão com
+  coluna de UF (uf/sigla — marcada mapa_uf no catálogo; região, município ou país NÃO servem) e ≥1 métrica;
+  pointmap precisa de 1 dimensão com coluna de UF (uf/sigla — marcada mapa_uf no catálogo; região,
+  município ou país NÃO servem) e ≥1 métrica; graph.treemap precisa de 1 ou 2 dimensões (a 2ª aninha dentro
+  da 1ª) e EXATAMENTE 1 métrica; graph.sankey precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM · DESTINO,
+  e 1 métrica (a largura do fluxo); graph.network precisa de EXATAMENTE 2 dimensões, na ordem ORIGEM ·
+  DESTINO, e 1 métrica (o peso da ligação); nested configure a divisão pai/filho e o estilo do filho
+  (precisa de ≥2 dimensões e ≥1 métrica).
 - NÃO use: tabular quando a pergunta é comparação, não consulta — a tabela esconde a forma → use
   graph.bar; graph.bar quando há VÁRIAS observações por grupo — a barra, mesmo com barra de erro, esconde a
   dispersão → use graph.range; graph.bar quando passa de ~40 categorias E a pergunta é composição (quanto
   cada parte é do todo) → use graph.treemap; graph.bar quando passa de ~40 categorias e a comparação
   precisa ser precisa → use tabular; graph.line quando passa de ~5 séries — vira espaguete e nenhuma fica
   legível → use nested; graph.bubble quando a 3ª métrica precisa ser LIDA com precisão — área é mal
-  percebida, ela só ordena → use tabular; graph.range quando a pergunta é a FORMA da distribuição (bimodal?
-  cauda?) — três números não a mostram → use graph.histogram; graph.histogram quando a comparação é ENTRE
-  grupos — vários histogramas não cabem num eixo só → use graph.range; graph.bump quando só há UM período
-  no recorte — sem comparação não há movimento → use graph.bar; graph.dumbbell quando passa de ~30 linhas —
-  os halteres viram um pente → use tabular; graph.dumbbell quando há MAIS DE DOIS períodos no recorte — o
-  halteres liga só o primeiro ao último e o meio do caminho some → use graph.line; graph.dumbbell quando há
-  UM SÓ período no recorte — sem dois pontos não há mudança → use graph.bar; graph.dumbbell quando a
-  pergunta é a POSIÇÃO no ranking, não o valor → use graph.bump; graph.heatmap quando passa de ~60 linhas —
-  os rótulos não se leem e cada linha vira um fio → use tabular; graph.heatmap quando a métrica é CONTAGEM
-  ABSOLUTA — a cor mostra o tamanho de cada linha, não o perfil; use uma taxa (%, quociente locacional) →
-  use group; group quando passa de ~8 categorias na 2ª dimensão — a pilha vira faixa ilegível → use
-  tabular; group quando a pergunta é a magnitude de UMA série, não a composição → use graph.bar; areamap
-  quando a métrica é CONTAGEM ABSOLUTA — o coroplético colore população e tamanho da UF, não a taxa → use
-  pointmap; pointmap quando a métrica é taxa ou percentual — aí a cor da área lê melhor que o tamanho → use
-  areamap; pointmap quando são poucos lugares e a comparação precisa ser precisa → use graph.bar;
-  graph.treemap quando a métrica pode ser NEGATIVA — área não representa sinal, e o valor some do gráfico →
-  use graph.bar; graph.treemap quando a comparação entre partes precisa ser lida com precisão — área é mal
-  percebida → use tabular; graph.sankey quando origem e destino são o MESMO conjunto e o fluxo volta — o
-  sankey empilha o nó nos dois lados e a leitura se perde → use graph.network; graph.sankey quando passa de
-  ~15 nós de cada lado → use tabular; graph.network quando as ligações são um fluxo que se conserva de
-  etapa em etapa — o que sai de cada nó soma o que entra → use graph.sankey; graph.network quando passa de
-  ~60 nós de um mesmo lado (origem ou destino) — o grafo vira novelo e nenhum rótulo se lê → use tabular;
-  nested quando há menos de ~3 grupos — pequenos múltiplos não compensam → use group.
+  percebida, ela só ordena → use tabular; graph.bubble quando passa de ~500 pontos — eles se sobrepõem e a
+  concentração some debaixo da mancha → use graph.density; graph.range quando a pergunta é a FORMA da
+  distribuição (bimodal? cauda?) — três números não a mostram → use graph.histogram; graph.histogram quando
+  a comparação é ENTRE grupos — vários histogramas não cabem num eixo só → use graph.range; graph.bump
+  quando só há UM período no recorte — sem comparação não há movimento → use graph.bar; graph.dumbbell
+  quando passa de ~30 linhas — os halteres viram um pente → use tabular; graph.dumbbell quando há MAIS DE
+  DOIS períodos no recorte — o halteres liga só o primeiro ao último e o meio do caminho some → use
+  graph.line; graph.dumbbell quando há UM SÓ período no recorte — sem dois pontos não há mudança → use
+  graph.bar; graph.dumbbell quando a pergunta é a POSIÇÃO no ranking, não o valor → use graph.bump;
+  graph.heatmap quando passa de ~60 linhas — os rótulos não se leem e cada linha vira um fio → use tabular;
+  graph.heatmap quando a métrica é CONTAGEM ABSOLUTA — a cor mostra o tamanho de cada linha, não o perfil;
+  use uma taxa (%, quociente locacional) → use group; graph.density quando há poucas observações (menos de
+  ~200) — cada ponto se lê sozinho, e a grade só esconde quem é quem → use graph.bubble; graph.density
+  quando a pergunta é QUEM está nos extremos — a grade conta, não nomeia → use tabular; group quando passa
+  de ~8 categorias na 2ª dimensão — a pilha vira faixa ilegível → use tabular; group quando a pergunta é a
+  magnitude de UMA série, não a composição → use graph.bar; areamap quando a métrica é CONTAGEM ABSOLUTA —
+  o coroplético colore população e tamanho da UF, não a taxa → use pointmap; pointmap quando a métrica é
+  taxa ou percentual — aí a cor da área lê melhor que o tamanho → use areamap; pointmap quando são poucos
+  lugares e a comparação precisa ser precisa → use graph.bar; graph.treemap quando a métrica pode ser
+  NEGATIVA — área não representa sinal, e o valor some do gráfico → use graph.bar; graph.treemap quando a
+  comparação entre partes precisa ser lida com precisão — área é mal percebida → use tabular; graph.sankey
+  quando origem e destino são o MESMO conjunto e o fluxo volta — o sankey empilha o nó nos dois lados e a
+  leitura se perde → use graph.network; graph.sankey quando passa de ~15 nós de cada lado → use tabular;
+  graph.network quando as ligações são um fluxo que se conserva de etapa em etapa — o que sai de cada nó
+  soma o que entra → use graph.sankey; graph.network quando passa de ~60 nós de um mesmo lado (origem ou
+  destino) — o grafo vira novelo e nenhum rótulo se lê → use tabular; nested quando há menos de ~3 grupos —
+  pequenos múltiplos não compensam → use group.
 - graph.bar: orientation: horizontal quando o rótulo da categoria é TEXTO LONGO (nome de instituição,
   periódico, editora, área) ou passa de ~12 categorias — em pé o rótulo inclina 30° e o eixo corta.
   Vertical (padrão) para poucas categorias curtas e para qualquer coisa ordenada no tempo.
@@ -90,6 +96,11 @@
   label: "satura em 3"}] — valor único = centro da escala divergente, par = domínio da cor. Sem reference,
   a escala é sequencial. As colunas saem em diagonal (cada uma na linha do seu máximo), salvo se a dimensão
   das colunas for temporal ou o bloco ordenar por ela.
+- graph.density: 1 dimensão — a OBSERVAÇÃO: cada título, cada IES, cada autor (um ponto por membro) — e
+  EXATAMENTE 2 métricas, na ordem X · Y. Para centenas ou milhares de pontos, onde as bolhas se
+  sobreporiam. density: {bins: N} com N de 5 a 60 (~20) células por eixo; log: true quando as medidas têm
+  cauda longa e são ≥ 0 (acessos, citações, valores) — sem log, quase tudo cai na primeira célula. A grade
+  conta observações; quem são elas a tabela diz.
 - nested: declare AS DUAS dimensões em "dims" e repita os nomes em nested.parent (o que separa os
   painéis) e nested.child (o eixo dentro de cada painel). childStyle: tabular | graph.bar | graph.line. Use
   limitPerGroup ~6 e maxGroups ~12. Os painéis dividem a MESMA escala, então servem para comparar grupos.

@@ -250,6 +250,7 @@ export function blocksFromPage(md, { dropParamFilterOf } = {}) {
       ...(meta.pivot ? { pivot: meta.pivot } : {}),
       ...(meta.nested ? { nested: meta.nested } : {}),
       ...(meta.distribution ? { distribution: meta.distribution } : {}),
+      ...(meta.density ? { density: meta.density } : {}),
       ...(meta.bump ? { bump: meta.bump } : {}),
       // As cinco opções de bloco (BLOCK_OPTIONS) também voltam: sem elas, todo
       // PUT de página possuída — até um autosave — apagava table/order/

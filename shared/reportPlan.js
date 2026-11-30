@@ -13,7 +13,7 @@ import {
   ORIENTATION_STYLES,
   AXIS_TITLE_STYLES,
 } from './viewStyles.js';
-import { dimAliasOf, isRankMetric, MIN_BINS, MAX_BINS } from './semanticCompile.js';
+import { dimAliasOf, isRankMetric, MIN_BINS, MAX_BINS, MIN_DENSITY_BINS, MAX_DENSITY_BINS } from './semanticCompile.js';
 import { metricaSomavel } from './breakChecks.js';
 
 export const REPORT_LIMITS = { pages: 8, blocksPerPage: 8 };
@@ -213,6 +213,14 @@ export function validateReportPlan(plan, { catalog, factColumns } = {}) {
             `as barras das margens somam "${metrics[1]}" pelas células, e ${mm.derived ? 'uma métrica derivada' : `a agregação ${mm.agg}`} não soma — use uma métrica de soma ou contagem (sum/count), ou tire a 2ª métrica`,
           );
       }
+      if (b.style === 'graph.density') {
+        const d = b.density;
+        if (!Number.isInteger(d?.bins) || d.bins < MIN_DENSITY_BINS || d.bins > MAX_DENSITY_BINS)
+          err(bp + '.density.bins', `células por eixo: inteiro entre ${MIN_DENSITY_BINS} e ${MAX_DENSITY_BINS}`);
+        if (d?.log !== undefined && typeof d.log !== 'boolean') err(bp + '.density.log', 'true ou false');
+        for (const k of Object.keys(d || {}))
+          if (!['bins', 'log'].includes(k)) err(bp + '.density.' + k, 'chave desconhecida — use bins e/ou log');
+      } else if (b.density !== undefined) err(bp + '.density', `"density" só vale em graph.density (o bloco é ${b.style})`);
       if (b.style === 'graph.histogram') {
         const bins = b.distribution?.bins;
         if (!Number.isInteger(bins) || bins < MIN_BINS || bins > MAX_BINS)
@@ -334,6 +342,7 @@ export function validateReportPlan(plan, { catalog, factColumns } = {}) {
         pivot: b.pivot,
         nested: b.nested,
         distribution: b.distribution,
+        density: b.density,
         bump: b.bump,
         source: { kind: 'semantic', name: catalog.model },
       };

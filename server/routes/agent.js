@@ -184,6 +184,7 @@ function opcoesDoEstilo(id, { allowReference }) {
     table: TABLE_STYLES.includes(id),
     nested: id === 'nested',
     distribution: id === 'graph.histogram',
+    density: id === 'graph.density',
     bump: id === 'graph.bump',
   };
 }
@@ -269,6 +270,14 @@ export const REPORT_PLAN_SCHEMA = {
                   required: ['bins'],
                   additionalProperties: false,
                 },
+                // Config do estilo `graph.density`: células por eixo e escala.
+                // Como no histograma, é escolha do BLOCO, junto da pergunta.
+                density: {
+                  type: 'object',
+                  properties: { bins: { type: 'integer' }, log: { type: 'boolean' } },
+                  required: ['bins'],
+                  additionalProperties: false,
+                },
                 // Config do estilo `graph.bump`: quantas posições do topo
                 // mostrar. Sem corte, um bump de centenas de entidades é um
                 // novelo ilegível.
@@ -340,7 +349,7 @@ export const REPORT_PLAN_SCHEMA = {
 //   connectionmap/collabgraph — mapeiam PAPÉIS para colunas cruas da fonte
 //                  (lat/lon, origem/destino, nós/arestas), que não existem no
 //                  vocabulário do catálogo. Seguem no wizard manual.
-export const PLANNABLE = ['tabular', 'graph.bar', 'graph.line', 'graph.bubble', 'graph.range', 'graph.histogram', 'graph.bump', 'graph.dumbbell', 'graph.heatmap', 'group', 'freeform', 'areamap', 'pointmap', 'graph.treemap', 'graph.sankey', 'graph.network', 'nested'];
+export const PLANNABLE = ['tabular', 'graph.bar', 'graph.line', 'graph.bubble', 'graph.range', 'graph.histogram', 'graph.bump', 'graph.dumbbell', 'graph.heatmap', 'graph.density', 'group', 'freeform', 'areamap', 'pointmap', 'graph.treemap', 'graph.sankey', 'graph.network', 'nested'];
 
 /** Resumo do catálogo p/ o prompt (labels + grounding F4 + hierarquias). */
 export function catalogSummary(catalog) {

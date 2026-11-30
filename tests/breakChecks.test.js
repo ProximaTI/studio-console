@@ -22,7 +22,7 @@ describe('registro (D-B1, D-B2, D-B5)', () => {
   const todos = STYLES.flatMap((s) => (s.breaks || []).map((b) => ({ s, b })));
 
   it('D-B1: todo break tem check OU naoVerificavel (com motivo) — nunca os dois, nunca nenhum', () => {
-    expect(todos.length).toBe(27);
+    expect(todos.length).toBe(30);
     for (const { s, b } of todos) {
       const tem = [Boolean(b.check), Boolean(b.naoVerificavel)];
       expect(tem.filter(Boolean).length, `${s.id}: ${b.quando}`).toBe(1);
@@ -43,7 +43,7 @@ describe('registro (D-B1, D-B2, D-B5)', () => {
       expect(b.check, `${s.id}: "${b.quando}" tem ~${m[1]} mas não tem check`).toBeTruthy();
       expect(b.check.limite, `${s.id}: ~${m[1]} no texto`).toBe(Number(m[1]));
     }
-    expect(vistos).toBe(9); // bar ×2, line, group, sankey, network, nested, heatmap, dumbbell
+    expect(vistos).toBe(11); // bar ×2, line, bubble, group, sankey, network, nested, heatmap, dumbbell, density
   });
 });
 

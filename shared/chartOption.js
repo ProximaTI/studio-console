@@ -1268,6 +1268,175 @@ export function buildHeatmapOption({ rows, attrs, palette, dark }) {
 }
 
 // ---------------------------------------------------------------------------
+// DENSIDADE 2D — onde MUITOS pontos se concentram em duas medidas.
+//
+// Consome a grade que compileDensitySql monta no DuckDB (colunas fixas, como o
+// histograma): cada linha é uma célula com bordas no espaço desenhado (cx0..cx1,
+// cy0..cy1 — log10(1+v) quando log=true), as bordas originais (x_ini..x_fim,
+// y_ini..y_fim), a contagem e o N total. Só as células com observação vêm.
+//
+// A cor é a contagem, em escala de RAIZ: com cauda longa, uma escala linear
+// deixa uma célula escura e todo o resto branco. A legenda diz as contagens das
+// pontas, não a raiz. O total de observações — e quantas ficaram de fora — é
+// escrito no gráfico: o denominador nunca fica implícito.
+//
+// attrs: xFmt, yFmt, log, xAxisTitle, yAxisTitle, title, height.
+/** Atributos que o DensityChart lê — fonte única para o porte Svelte declarar as props. */
+export const DENSITY_ATTRS = ['xFmt', 'yFmt', 'log', 'xAxisTitle', 'yAxisTitle', 'title', 'height'];
+
+/** Altura padrão: a grade é quadrada, então a altura acompanha a largura típica. */
+export function densityHeight(rows, attrs) {
+  const a = attrs || {};
+  return a.height ? Number(a.height) : 420;
+}
+
+/**
+ * Marcas do eixo em escala log1p, dentro do domínio desenhado: 0, 1, 10, 100…;
+ * com até duas décadas de domínio, também 2 e 5 de cada década (de 1 a 6
+ * atendimentos só a marca "1" cairia no eixo).
+ */
+function marcasLog(t0, t1) {
+  const decadas = Math.log10(1 + Math.pow(10, t1) - 1) - Math.log10(Math.max(1, Math.pow(10, t0) - 1));
+  const passos = decadas <= 2 ? [1, 2, 5] : [1];
+  const out = [];
+  const dentro = (t) => t >= t0 - 1e-9 && t <= t1 + 1e-9;
+  if (dentro(0)) out.push(0);
+  for (let k = 0; k <= 12; k++)
+    for (const p of passos) {
+      const t = Math.log10(1 + p * Math.pow(10, k));
+      if (dentro(t)) out.push(t);
+    }
+  return out;
+}
+
+export function buildDensityOption({ rows, attrs, palette, dark }) {
+  const a = attrs || {};
+  rows = rows || [];
+  const txt = axisLabelColor(dark);
+  const log = String(a.log) === 'true';
+  const num = (v) => Number(v);
+  const xf = a.xFmt ? String(a.xFmt) : '';
+  const yf = a.yFmt ? String(a.yFmt) : '';
+  const fmt = (f) => (v) => (f ? formatNumber(Number(v), f) : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 }));
+  const fmtX = fmt(xf);
+  const fmtY = fmt(yf);
+  const celulas = rows
+    .map((r) => ({
+      cx0: num(r.cx0), cx1: num(r.cx1), cy0: num(r.cy0), cy1: num(r.cy1),
+      xi: num(r.x_ini), xf: num(r.x_fim), yi: num(r.y_ini), yf: num(r.y_fim),
+      xa: r.x_aberta === true || r.x_aberta === 'true', ya: r.y_aberta === true || r.y_aberta === 'true',
+      n: num(r.observacoes),
+    }))
+    .filter((c) => [c.cx0, c.cx1, c.cy0, c.cy1, c.n].every(Number.isFinite) && c.n > 0);
+  const r0 = rows[0] || {};
+  const total = num(r0.total_obs) || celulas.reduce((s, c) => s + c.n, 0);
+  const semValor = num(r0.sem_valor) || 0;
+  const negativos = num(r0.negativos) || 0;
+  const maxN = Math.max(1, ...celulas.map((c) => c.n));
+  const ext = (k0, k1) => {
+    const lo = Math.min(...celulas.map((c) => c[k0]));
+    let hi = Math.max(...celulas.map((c) => c[k1]));
+    if (!(hi > lo)) hi = lo + 1; // todos no mesmo valor: uma faixa visível
+    return [lo, hi];
+  };
+  const [xlo, xhi] = celulas.length ? ext('cx0', 'cx1') : [0, 1];
+  const [ylo, yhi] = celulas.length ? ext('cy0', 'cy1') : [0, 1];
+  // Eixos no espaço desenhado; os rótulos voltam ao valor original. No log, as
+  // marcas caem em 0, 1, 10, 100… — a escala se lê pelas potências.
+  const deVolta = (t) => (log ? Math.pow(10, t) - 1 : t);
+  const eixo = (lo, hi, f, nome) => {
+    const compacto = compactAxisFormatter(f, topoDoEixo([deVolta(lo), deVolta(hi)]));
+    const rotulo = (t) => {
+      const v = deVolta(t);
+      const r = log ? Math.round(v) : v;
+      return compacto ? compacto(r) : fmt(f)(r);
+    };
+    const marcas = log ? marcasLog(lo, hi) : null;
+    return {
+      type: 'value',
+      min: lo,
+      max: hi,
+      name: nome ? (log ? `${nome} (escala log)` : nome) : undefined,
+      nameLocation: 'middle',
+      nameGap: 30,
+      splitLine: { show: false },
+      // No linear, min e max são as bordas da grade (valores quebrados, "R$ 262,15")
+      // e o ECharts os rotularia colados nas marcas redondas: só as redondas ficam.
+      axisLabel: {
+        color: txt,
+        hideOverlap: true,
+        formatter: rotulo,
+        ...(marcas ? { customValues: marcas } : { showMinLabel: false, showMaxLabel: false }),
+      },
+      axisTick: marcas ? { customValues: marcas } : undefined,
+    };
+  };
+  const pct = (n) => (total ? ((100 * n) / total).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '0');
+  // a célula aberta (a última, a cauda além do p99) diz onde começa e até onde vai
+  const faixa = (i, f, aberta, fm) => (aberta ? `${fm(i)} ou mais (até ${fm(f)})` : `${fm(i)} – ${fm(f)}`);
+  const fora = [semValor ? `${semValor.toLocaleString('pt-BR')} sem valor` : '', negativos ? `${negativos.toLocaleString('pt-BR')} negativas (escala log)` : '']
+    .filter(Boolean)
+    .join(' · ');
+  const nota = `${total.toLocaleString('pt-BR')} observações${fora ? ` · fora do gráfico: ${fora}` : ''}`;
+  const claro = dark ? '#243042' : '#e6eefb';
+  return {
+    backgroundColor: 'transparent',
+    title: a.title ? { text: a.title, textStyle: { fontSize: 14, fontWeight: 600, color: dark ? '#e5e7eb' : '#1d1d20' } } : undefined,
+    tooltip: {
+      trigger: 'item',
+      formatter: (p) => {
+        const c = celulas[p.dataIndex];
+        if (!c) return '';
+        return [
+          `${a.xAxisTitle || 'x'}: ${faixa(c.xi, c.xf, c.xa, fmtX)}`,
+          `${a.yAxisTitle || 'y'}: ${faixa(c.yi, c.yf, c.ya, fmtY)}`,
+          `<b>${c.n.toLocaleString('pt-BR')}</b> observações (${pct(c.n)}%)`,
+        ].join('<br/>');
+      },
+    },
+    visualMap: {
+      type: 'continuous',
+      seriesIndex: 0,
+      dimension: 4,
+      min: 1,
+      max: Math.max(1.0001, Math.sqrt(maxN)),
+      calculable: false,
+      orient: 'horizontal',
+      left: 'center',
+      top: a.title ? 30 : 4,
+      itemHeight: 200,
+      itemWidth: 10,
+      text: [maxN.toLocaleString('pt-BR'), '1'],
+      textStyle: { color: txt, fontSize: 11 },
+      inRange: { color: [claro, (palette && palette[0]) || '#1351b4'] },
+    },
+    graphic: [{ type: 'text', right: 16, bottom: 4, style: { text: nota, fill: txt, fontSize: 11 } }],
+    grid: { left: 16, right: 24, top: (a.title ? 64 : 40) + 8, bottom: 64, containLabel: true },
+    xAxis: eixo(xlo, xhi, xf, a.xAxisTitle),
+    yAxis: { ...eixo(ylo, yhi, yf, a.yAxisTitle), nameLocation: 'end', nameGap: 12, nameTextStyle: { align: 'left' } },
+    series: [
+      {
+        type: 'custom',
+        encode: { x: [0, 1], y: [2, 3] },
+        // [cx0, cx1, cy0, cy1, raiz(n) (a cor), n]
+        data: celulas.map((c) => [c.cx0, c.cx1, c.cy0, c.cy1, Math.sqrt(c.n), c.n]),
+        renderItem: (params, api) => {
+          const p0 = api.coord([api.value(0), api.value(2)]);
+          const p1 = api.coord([api.value(1), api.value(3)]);
+          const x = Math.min(p0[0], p1[0]);
+          const y = Math.min(p0[1], p1[1]);
+          return {
+            type: 'rect',
+            shape: { x, y, width: Math.max(2, Math.abs(p1[0] - p0[0])), height: Math.max(2, Math.abs(p1[1] - p0[1])) },
+            style: { fill: api.visual('color'), stroke: dark ? '#11151c' : '#FFFFFF', lineWidth: 0.5 },
+          };
+        },
+      },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
 // SANKEY — para onde vai, de onde vem.
 //
 // 2 dimensões + 1 métrica, e a ORDEM das dimensões é o papel delas: a primeira

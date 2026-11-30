@@ -11,6 +11,7 @@ import LineChart from './components/LineChart';
 import BubbleChart from './components/BubbleChart';
 import RangeChart from './components/RangeChart';
 import DumbbellChart from './components/DumbbellChart';
+import DensityChart from './components/DensityChart';
 import DataTable from './components/DataTable';
 import Dropdown from './components/Dropdown';
 import ConnectionMap from './components/ConnectionMap';
@@ -37,6 +38,7 @@ const COMPONENTS: Record<string, any> = {
   BubbleChart,
   RangeChart,
   DumbbellChart,
+  DensityChart,
   DataTable,
   Dropdown,
   ConnectionMap,

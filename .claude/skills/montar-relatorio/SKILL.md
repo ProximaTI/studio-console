@@ -111,6 +111,13 @@ const sql = compileCatalogSql({ catalog, hash: 'dev', metrics: ['faturamento'], 
   períodos — o pivô é no componente `<DumbbellChart>` (menor período = início, maior = fim). Deitado,
   ordenado pela variação; `order` pela entidade vira `sort=query`. Lado ausente é lacuna (um ponto
   só), nunca zero. Na forma B o `limit` do bloco corta linhas entidade×período, não entidades.
+- **`graph.density`** (dispersão com densidade) — onde MUITOS pontos se concentram em duas medidas.
+  1 dimensão = a observação (um ponto por membro: título, IES) + 2 métricas, X · Y, agregadas pelo
+  catálogo como sempre. O funil monta a grade no DuckDB (`compileDensitySql`) sobre a base SEM
+  corte (`compileCatalogSql` com `semCorte`) — o top-1000 apagaria a cauda. `density: {bins: 5–60,
+  log?}`; `log: true` é log10(1+v), para medidas ≥ 0 de cauda longa (sem ele quase tudo cai na 1ª
+  célula). Cauda além do p99 na última faixa (aberta, desenhada com a largura das outras); sem
+  valor e negativas (no log) ficam fora e são contadas na nota do gráfico, junto do N.
 - **`graph.heatmap` com barras nas margens** — uma 2ª métrica (opcional) vira o total de cada coluna
   (em cima) e de cada linha (à direita): a cor mostra o perfil (taxa), a margem devolve o tamanho.
   As barras SOMAM as células, então a 2ª métrica tem de ser `sum`/`count` não derivada — o `reportPlan`
@@ -201,8 +208,9 @@ páginas à mão inclusive — aviso não bloqueia, mas leia antes de publicar.
 - **`areamap` normalizado ainda pesa pela área.** A contagem absoluta já está em `breaks`; o
   que sobra é perceptivo: AM e PA dominam o olho mesmo colorindo taxa, e DF quase some. O mapa
   responde *onde*; se o título afirma *quem* (ranking entre UFs), o bloco é `graph.bar`.
-- **`graph.bubble` com muitos pontos se sobrepõe**, e o registro não tem densidade 2D para onde
-  fugir. Com centenas de rótulos, estreite o recorte com `filters` ou troque a pergunta.
+- **`graph.bubble` com muitos pontos se sobrepõe.** Acima de ~500 o build avisa e aponta
+  `graph.density`, que troca os pontos por uma grade de contagem. A grade conta, não nomeia: se
+  o título afirma *quem* está no extremo, os nomes vão numa tabela ao lado.
 - **`collabgraph` e `connectionmap` estão fora de `PLANNABLE`**, então nenhum `breaks` os
   protege — a disciplina é de quem monta. Rede só funciona com agrupamento visível; muitas
   arestas sem padrão viram *hairball*, e espessura variável polui mais do que informa. Nos dois,

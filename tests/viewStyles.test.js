@@ -39,7 +39,7 @@ describe('registro de estilos', () => {
   it('todos os estilos registrados com contrato', () => {
     expect(STYLES.map((s) => s.id)).toEqual([
       'tabular', 'graph.bar', 'graph.line', 'graph.bubble', 'group', 'freeform',
-      'connectionmap', 'collabgraph', 'areamap', 'graph.treemap', 'graph.sankey', 'graph.network', 'pointmap', 'graph.heatmap', 'graph.range', 'graph.bump', 'graph.dumbbell', 'graph.histogram', 'nested', 'pivot',
+      'connectionmap', 'collabgraph', 'areamap', 'graph.treemap', 'graph.sankey', 'graph.network', 'pointmap', 'graph.heatmap', 'graph.range', 'graph.bump', 'graph.dumbbell', 'graph.histogram', 'graph.density', 'nested', 'pivot',
     ]);
     for (const s of STYLES) {
       expect(typeof s.requires).toBe('function');

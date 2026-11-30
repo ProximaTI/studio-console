@@ -164,7 +164,7 @@ export const TABLE_STYLES = ['tabular', 'group'];
  * graph.line reordena por fora (o eixo de tempo tem de sair cronológico). Aceitar
  * `order` neles seria silêncio — o autor declara uma ordem que não acontece.
  */
-export const ORDER_IGNORED_STYLES = ['pivot', 'graph.histogram', 'graph.line', 'graph.network'];
+export const ORDER_IGNORED_STYLES = ['pivot', 'graph.histogram', 'graph.density', 'graph.line', 'graph.network'];
 
 /** Estilos que desenham linha de referência (`reference`). */
 // graph.bump entrou em 28/10/2026: o ano de quebra de carga (2025 do capes-bi) precisa
@@ -371,7 +371,7 @@ export const NAO_PORTADOS = [
 // prompt (styleMenuLines) ignora os dois campos.
 //   check: { classe: 'estatico' | 'dado',
 //            medir: 'metricasPlotadas' | 'agregacao' | 'natureza' | 'distinct' | 'min' | 'interseccao',
-//            de?: 'metricasPlotadas' | 'metric0' | 'dim0' | 'dim1' | 'dimTemporal' | 'dimCategoria' | 'nestedParent' | [dims],
+//            de?: 'metricasPlotadas' | 'metric0' | 'dim0' | 'dim1' | 'dimTemporal' | 'dimCategoria' | 'nestedParent' | 'totalObs' | [dims],
 //            op: '>' | '<' | '=' | 'em' | 'naoVazia', limite?, so?: 'cruzamentoSimples' }
 
 // registro ------------------------------------------------------------------
@@ -466,6 +466,11 @@ export const STYLES = [
         quando: 'a 3ª métrica precisa ser LIDA com precisão — área é mal percebida, ela só ordena',
         use: 'tabular',
         naoVerificavel: 'depende da pergunta do leitor, não do dado',
+      },
+      {
+        quando: 'passa de ~500 pontos — eles se sobrepõem e a concentração some debaixo da mancha',
+        use: 'graph.density',
+        check: { classe: 'dado', medir: 'distinct', de: 'dim0', op: '>', limite: 500 },
       },
     ],
     fallback: 'tabular',
@@ -999,6 +1004,49 @@ export const STYLES = [
         // contiguous: as barras se encostam. É o que distingue, para quem lê,
         // uma escala CONTÍNUA fatiada de categorias independentes.
         return `<BarChart data={${qn}} x=faixa y=observacoes yFmt=num0 contiguous=true${titulo}${swapAttr(vb)} seriesLabels={["Observações"]}/>`;
+      }),
+  },
+  {
+    // DENSIDADE 2D: a dispersão de MUITOS pontos. O SQL não é o da base agregada
+    // embrulhada — o funil (compileSemanticBlock) monta a grade no DuckDB a partir
+    // da base SEM corte (compileDensitySql), e este corpo só desenha as células.
+    // Mesma seleção do graph.bubble: dimensão = a observação, métricas = x e y.
+    id: 'graph.density',
+    label: 'Graph · dispersão com densidade (grade 2D)',
+    question: 'como MUITOS pontos se distribuem em duas medidas — onde se concentram',
+    breaks: [
+      {
+        quando: 'há poucas observações (menos de ~200) — cada ponto se lê sozinho, e a grade só esconde quem é quem',
+        use: 'graph.bubble',
+        check: { classe: 'dado', medir: 'min', de: 'totalObs', op: '<', limite: 200 },
+      },
+      {
+        quando: 'a pergunta é QUEM está nos extremos — a grade conta, não nomeia',
+        use: 'tabular',
+        naoVerificavel: 'depende da pergunta do leitor, não do dado',
+      },
+    ],
+    fallback: 'graph.bubble',
+    planHint:
+      '1 dimensão — a OBSERVAÇÃO: cada título, cada IES, cada autor (um ponto por membro) — e EXATAMENTE 2 métricas, na ordem X · Y. Para centenas ou milhares de pontos, onde as bolhas se sobreporiam. density: {bins: N} com N de 5 a 60 (~20) células por eixo; log: true quando as medidas têm cauda longa e são ≥ 0 (acessos, citações, valores) — sem log, quase tudo cai na primeira célula. A grade conta observações; quem são elas a tabela diz.',
+    queryCount: 1,
+    requires: (vb) =>
+      need(
+        (vb.dims || []).length === 1 && (vb.metrics || []).length === 2,
+        'precisa de EXATAMENTE 1 dimensão (a observação: um ponto por membro) e 2 métricas, na ordem X · Y'
+      ),
+    compile: (ctx) =>
+      oneQuery(ctx, (vb, qn) => {
+        const [mx, my] = vb.metrics || [];
+        const attrs = [`data={${qn}}`];
+        if (mx?.fmt) attrs.push(`xFmt=${mx.fmt}`);
+        if (my?.fmt) attrs.push(`yFmt=${my.fmt}`);
+        if (vb.density?.log === true) attrs.push('log=true');
+        // como na bolha, os eixos se nomeiam sem pedir: dois eixos de valor sem
+        // nome não se leem
+        if (mx?.label) attrs.push(`xAxisTitle="${attrEsc(mx.label)}"`);
+        if (my?.label) attrs.push(`yAxisTitle="${attrEsc(my.label)}"`);
+        return `<DensityChart ${attrs.join(' ')}/>`;
       }),
   },
   {
